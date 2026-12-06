@@ -335,6 +335,31 @@ async def test_setup_refreshes_a_revoked_token_once(
     gree.assert_only_entry_connections()
 
 
+async def test_setup_binds_a_cloud_device_that_ignores_the_handshake(
+    hass: HomeAssistant,
+    gree: GreeEnv,
+    cloud_entry: ConfigEntry,
+    component_logs: RecordingHandler,
+) -> None:
+    """A cloud device may never answer bind, as on the China Mainland broker.
+
+    The account already holds the real key, so the setup falls back to it and
+    still loads the entry. Local UDP devices keep their normal handshake.
+    """
+    gree.devices[MAC_B].answer_bind = False
+    await hass.config_entries.async_reload(cloud_entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert cloud_entry.state is ConfigEntryState.LOADED
+    assert not reauth_flows(hass)
+    assert binds(gree.devices[MAC_B]) >= 1
+    assert any(
+        "cloud account instead" in line
+        for line in component_logs.messages(logging.INFO)
+    )
+    gree.assert_only_entry_connections()
+
+
 async def test_setup_starts_reauth_when_the_new_login_fails(
     hass: HomeAssistant, gree: GreeEnv, cloud_entry: ConfigEntry
 ) -> None:
