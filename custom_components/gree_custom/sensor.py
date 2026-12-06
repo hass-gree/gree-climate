@@ -7,20 +7,21 @@ import logging
 from typing import override
 
 from homeassistant.components.sensor import (
+    RestoreSensor,
     SensorDeviceClass,
-    SensorEntity,
     SensorEntityDescription,
+    SensorExtraStoredData,
     SensorStateClass,
 )
 from homeassistant.const import (
     PERCENTAGE,
     EntityCategory,
+    UnitOfEnergy,
     UnitOfFrequency,
     UnitOfTemperature,
 )
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.restore_state import RestoreEntity
 from homeassistant.helpers.typing import StateType
 
 from .aiogree.device import GreeDevice
@@ -28,6 +29,7 @@ from .const import (
     GATTR_COMPRESSOR_FREQUENCY,
     GATTR_COMPRESSOR_RUNNING,
     GATTR_COMPRESSOR_TEMPERATURE,
+    GATTR_ENERGY,
     GATTR_HUMIDITY,
     GATTR_INDOOR_COIL_TEMPERATURE,
     GATTR_INDOOR_TEMPERATURE,
@@ -82,6 +84,16 @@ SENSOR_TYPES: list[GreeSensorDescription] = [
         native_unit_of_measurement=PERCENTAGE,
         suggested_display_precision=0,
         value_func=lambda device: device.humidity,
+    ),
+    GreeSensorDescription(
+        auto_device_support=True,
+        key=GATTR_ENERGY,
+        translation_key=GATTR_ENERGY,
+        device_class=SensorDeviceClass.ENERGY,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
+        suggested_display_precision=1,
+        value_func=lambda device: device.energy_total_kwh,
     ),
     # Compressor telemetry. Created only when the unit reports it, and
     # disabled by default. Diagnostic, so the area card leaves the coil and
@@ -164,15 +176,25 @@ async def async_setup_entry(
         )
 
         entities.extend(
-            GreeSensor(description, coordinator, False, coordinator.check_availability)
+            GreeSensor(
+                description,
+                coordinator,
+                # Only Energy is restored, whatever the option says: ElcAll
+                # can arrive only in a push every few hours.
+                description.key == GATTR_ENERGY,
+                coordinator.check_availability,
+            )
             for description in descriptions
         )
 
     async_add_entities(entities)
 
 
-class GreeSensor(GreeEntity, SensorEntity, RestoreEntity):  # pyright: ignore[reportIncompatibleVariableOverride]
-    """A Gree Sensor."""
+class GreeSensor(GreeEntity, RestoreSensor):  # pyright: ignore[reportIncompatibleVariableOverride]
+    """A Gree Sensor.
+
+    Only a sensor with restore_state on stores and restores its value.
+    """
 
     entity_description: GreeSensorDescription
 
@@ -196,26 +218,56 @@ class GreeSensor(GreeEntity, SensorEntity, RestoreEntity):  # pyright: ignore[re
     @property
     @override
     def native_value(self) -> StateType | date | datetime | Decimal:
-        """Return the state of the sensor."""
+        """Return the state of the sensor.
+
+        A restored sensor returns its last known value, so a reading that
+        goes missing does not make a total_increasing sensor go down.
+        """
+        if self.restore_state:
+            return self._attr_native_value
         return self.entity_description.value_func(self.device)
+
+    @property
+    @override
+    def extra_restore_state_data(self) -> SensorExtraStoredData | None:  # type: ignore[override]
+        """Store the native value and unit, only for a restored sensor."""
+        if not self.restore_state:
+            return None
+        return super().extra_restore_state_data
+
+    def _take_reported_value(self) -> None:
+        """Keep the value of the device as the last known value, when it has one."""
+        value = self.entity_description.value_func(self.device)
+        if value is not None:
+            self._attr_native_value = value
+
+    @callback
+    @override
+    def _handle_coordinator_update(self) -> None:
+        """Take the new value of a poll or a push."""
+        if self.restore_state:
+            self._take_reported_value()
+        super()._handle_coordinator_update()
 
     @override
     async def async_added_to_hass(self) -> None:
         """Handle entity which will be added."""
         await super().async_added_to_hass()
-        # Restore last HA state to device if applicable
-        if self.restore_state:
-            last_state = await self.async_get_last_state()
-            if last_state is not None:
-                _LOGGER.debug(
-                    "Restoring state for %s: %s", self.unique_id, last_state.state
-                )
-                if last_state.state not in (None, "unknown", "unavailable"):
-                    try:
-                        self._attr_native_value = float(last_state.state)
-                    except ValueError as err:
-                        _LOGGER.error(
-                            "Failed to restore state for %s: %s",
-                            self.entity_id,
-                            repr(err),
-                        )
+        if not self.restore_state:
+            return
+
+        # Restore the stored native value, which does not depend on the unit
+        # the user chose to show the entity in.
+        last_data = await self.async_get_last_sensor_data()
+        if (
+            last_data is not None
+            and last_data.native_value is not None
+            and last_data.native_unit_of_measurement == self.native_unit_of_measurement
+        ):
+            _LOGGER.debug(
+                "Restoring state for %s: %s", self.unique_id, last_data.native_value
+            )
+            self._attr_native_value = last_data.native_value
+
+        # What the device already reported wins over the restored value.
+        self._take_reported_value()
