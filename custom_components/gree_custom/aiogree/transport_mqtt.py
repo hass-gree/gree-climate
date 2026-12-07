@@ -22,7 +22,7 @@ _LOGGER = logging.getLogger(__name__)
 
 MQTT_SERVERS = {
     GreeRegion.AU: "mqtt-au.gree.com",
-    GreeRegion.CN: "mqtt-cn.gree.com",
+    GreeRegion.CN: "mqtt.gree.com",  # CN broker; mqtt-cn.gree.com does not resolve
     GreeRegion.AS: "mqtt-as.gree.com",
     GreeRegion.EU: "mqtt-eu.gree.com",
     GreeRegion.IN: "mqtt-in.gree.com",
