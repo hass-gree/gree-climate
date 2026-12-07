@@ -1423,7 +1423,21 @@ class SetupConfigFlow(ConfigFlow, domain=DOMAIN):
                     if mac in self._discovered_devices_cloud:
                         # Move this device to the new cloud entry
                         if mac not in device_configs:
-                            device_configs[mac] = local_devices[mac]
+                            # The local entry only stored the local side, so
+                            # take the cloud side from the discovery that
+                            # matched this device. Without it the entry has a
+                            # cloud account and the device has no cloud
+                            # controller MAC to address MQTT requests to.
+                            moved = copy.deepcopy(local_devices[mac])
+                            connection = moved.setdefault(CONF_DEVICE_CONNECTION, {})
+                            cloud_device = self._discovered_devices_cloud[mac]
+                            _apply_discovery_info(cloud_device, connection)
+                            cloud_uid = (self._config_data.get(CONF_CLOUD) or {}).get(
+                                CONF_UID
+                            )
+                            if cloud_uid is not None:
+                                connection[CONF_UID] = cloud_uid
+                            device_configs[mac] = moved
                         local_devices.pop(mac)
                         moved_any = True
 
