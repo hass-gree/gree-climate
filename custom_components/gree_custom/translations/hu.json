@@ -114,8 +114,8 @@
                     "swing_horizontal_modes": "Vízszintes lengési módok",
                     "features": "Eszközfunkciók és módok",
                     "half_degrees": "Fél fokok használata (°C)",
-                    "external_temperature_sensor": "Külső hőmérséklet érzékelő",
-                    "external_humidity_sensor": "Külső páratartalom-érzékelő",
+                    "external_temperature_sensor": "Külön hőmérő entitás",
+                    "external_humidity_sensor": "Külön páratartalom entitás",
                     "restore_states": "Entitások visszaállítása",
                     "setpoint_memory": "Célhőmérséklet megjegyzése módonként"
                 },
@@ -184,7 +184,7 @@
                 "auto": "Auto",
                 "cool": "Hűtés",
                 "dry": "Szárítás",
-                "fan_only": "Csak ventilátor",
+                "fan_only": "Ventilátor",
                 "heat": "Fűtés",
                 "off": "Ki"
             }
@@ -193,9 +193,9 @@
             "options": {
                 "auto": "Auto",
                 "low": "Alacsony",
-                "medium_low": "Közepesen alacsony",
+                "medium_low": "Közép-alacsony",
                 "medium": "Közepes",
-                "medium_high": "Közepesen magas",
+                "medium_high": "Közép-magas",
                 "high": "Magas",
                 "turbo": "Turbó",
                 "quiet": "Csendes"
@@ -204,28 +204,28 @@
         "swing_modes": {
             "options": {
                 "default": "Alapértelmezett",
-                "full_swing": "Lengés teljes tartományban",
-                "fixed_upper": "Rögzített legfelső pozíció",
-                "fixed_upper_middle": "Rögzített közép-felső pozíció",
-                "fixed_middle": "Rögzített középső pozíció",
-                "fixed_lower_middle": "Rögzített közép-alsó pozíció",
-                "fixed_lower": "Rögzített legalsó pozíció",
-                "swing_lower": "Lengés a legalsó régióban",
-                "swing_lower_middle": "Lengés a közép-alsó régióban",
-                "swing_middle": "Lengés a középső régióban",
-                "swing_upper_middle": "Lengés a közép-felső régióban",
-                "swing_upper": "Lengés a legfelső régióban"
+                "full_swing": "Teljes lengés",
+                "fixed_upper": "Felső állás",
+                "fixed_upper_middle": "Közép-felső állás",
+                "fixed_middle": "Középső állás",
+                "fixed_lower_middle": "Közép-alsó állás",
+                "fixed_lower": "Alsó állás",
+                "swing_lower": "Alsó lengés",
+                "swing_lower_middle": "Közép-alsó lengés",
+                "swing_middle": "Középső lengés",
+                "swing_upper_middle": "Közép-felső lengés",
+                "swing_upper": "Felső lengés"
             }
         },
         "swing_horizontal_modes": {
             "options": {
                 "default": "Alapértelmezett",
                 "full_swing": "Teljes lengés",
-                "left": "Rögzített bal szélső pozíció",
-                "left_center": "Rögzített közép-bal pozíció",
-                "center": "Rögzített középső pozíció",
-                "right_center": "Rögzített közép-jobb pozíció",
-                "right": "Rögzített jobb szélső pozíció"
+                "left": "Bal állás",
+                "left_center": "Közép-bal állás",
+                "center": "Középső állás",
+                "right_center": "Közép-jobb állás",
+                "right": "Jobb állás"
             }
         },
         "features": {
@@ -296,9 +296,9 @@
                         "state": {
                             "auto": "Auto",
                             "low": "Alacsony",
-                            "medium_low": "Közepesen alacsony",
+                            "medium_low": "Közép-alacsony",
                             "medium": "Közepes",
-                            "medium_high": "Közepesen magas",
+                            "medium_high": "Közép-magas",
                             "high": "Magas",
                             "turbo": "Turbó",
                             "quiet": "Csendes"
@@ -307,28 +307,28 @@
                     "swing_mode": {
                         "state": {
                             "default": "Alapértelmezett",
-                            "full_swing": "Lengés teljes tartományban",
-                            "fixed_upper": "Rögzített legfelső pozíció",
-                            "fixed_upper_middle": "Rögzített közép-felső pozíció",
-                            "fixed_middle": "Rögzített középső pozíció",
-                            "fixed_lower_middle": "Rögzített közép-alsó pozíció",
-                            "fixed_lower": "Rögzített legalsó pozíció",
-                            "swing_lower": "Lengés a legalsó régióban",
-                            "swing_lower_middle": "Lengés a közép-alsó régióban",
-                            "swing_middle": "Lengés a középső régióban",
-                            "swing_upper_middle": "Lengés a közép-felső régióban",
-                            "swing_upper": "Lengés a legfelső régióban"
+                            "full_swing": "Teljes lengés",
+                            "fixed_upper": "Felső állás",
+                            "fixed_upper_middle": "Közép-felső állás",
+                            "fixed_middle": "Középső állás",
+                            "fixed_lower_middle": "Közép-alsó állás",
+                            "fixed_lower": "Alsó állás",
+                            "swing_lower": "Alsó lengés",
+                            "swing_lower_middle": "Közép-alsó lengés",
+                            "swing_middle": "Középső lengés",
+                            "swing_upper_middle": "Közép-felső lengés",
+                            "swing_upper": "Felső lengés"
                         }
                     },
                     "swing_horizontal_mode": {
                         "state": {
                             "default": "Alapértelmezett",
                             "full_swing": "Teljes lengés",
-                            "left": "Rögzített bal szélső pozíció",
-                            "left_center": "Rögzített közép-bal pozíció",
-                            "center": "Rögzített középső pozíció",
-                            "right_center": "Rögzített közép-jobb pozíció",
-                            "right": "Rögzített jobb szélső pozíció"
+                            "left": "Bal állás",
+                            "left_center": "Közép-bal állás",
+                            "center": "Középső állás",
+                            "right_center": "Közép-jobb állás",
+                            "right": "Jobb állás"
                         }
                     }
                 }
