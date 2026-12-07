@@ -14,6 +14,7 @@ from homeassistant.helpers.restore_state import RestoreEntity
 from .aiogree.api import (
     AuxiliaryHeatMode,
     DeviceType,
+    FanSpeed,
     HumidityControlMode,
     OperationMode,
     TemperatureUnits,
@@ -26,6 +27,7 @@ from .aiogree.errors import (
 )
 from .const import (
     DOMAIN,
+    GATTR_DEHUMIDIFIER_FAN_SPEED,
     GATTR_FEAT_AUXILIARY_HEAT,
     GATTR_FEAT_HUMIDITY,
     GATTR_TEMP_UNITS,
@@ -113,6 +115,7 @@ SELECT_TYPES: list[GreeSelectDescription] = [
         options_func=_humidity_control_options,
         value_func=lambda device: device.feature_humidity_control.name,
         set_func=_set_humidity_control_mode,
+        device_filter=lambda device: device.device_type is not DeviceType.DEHUMIDIFIER,
         additional_available_func=lambda device: (
             device.operation_mode in (OperationMode.cool, OperationMode.dry)
         ),
@@ -131,6 +134,20 @@ SELECT_TYPES: list[GreeSelectDescription] = [
         additional_available_func=lambda device: (
             device.operation_mode in (OperationMode.heat, OperationMode.auto)
         ),
+        updates_device=True,
+    ),
+    GreeSelectDescription(
+        key=GATTR_DEHUMIDIFIER_FAN_SPEED,
+        translation_key=GATTR_DEHUMIDIFIER_FAN_SPEED,
+        device_filter=lambda device: device.device_type is DeviceType.DEHUMIDIFIER,
+        options=[
+            FanSpeed.auto.name,
+            FanSpeed.low.name,
+            FanSpeed.medium.name,
+            FanSpeed.high.name,
+        ],
+        value_func=lambda device: device.fan_speed.name,
+        set_func=lambda device, value: device.set_fan_speed(FanSpeed[value]),
         updates_device=True,
     ),
 ]

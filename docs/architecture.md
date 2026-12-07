@@ -31,7 +31,7 @@ No Home Assistant imports here.
 | `config_flow.py` | Setup, reconfigure, reauth and YAML import flows. Local discovery, cloud login, device picker, per device options. Reconfigure is a menu over the same steps, see [config-entry.md](config-entry.md#reconfigure). `async_step_import` turns one validated YAML item into a config entry. |
 | `config_schema.py` | `CONFIG_SCHEMA` for the `gree_custom:` block in `configuration.yaml`. Validates the YAML, normalizes the MAC addresses and fills the defaults. It also holds the form schemas that the config flow shows. |
 | `migration.py` | Moves a 4.x setup (domain `gree`) to this integration: config entries, the `gree:` YAML block, and the device and entity registry rows. See [config-entry.md](config-entry.md#migration-from-4x). |
-| `climate.py`, `switch.py`, `sensor.py`, `binary_sensor.py`, `number.py`, `select.py` | Entity platforms. |
+| `climate.py`, `humidifier.py`, `switch.py`, `sensor.py`, `binary_sensor.py`, `number.py`, `select.py` | Entity platforms. `humidifier.py` is only for a dehumidifier, which gets no climate entity. |
 | `entity.py`, `platform_helpers.py` | Base entity, availability logic, shared helpers. |
 | `repairs.py` | Fix flow for the `legacy_entries` repair issue, which removes the disabled 4.x entries. |
 | `services.py`, `services.yaml` | Services `get_prop_values` and `get_prop_values_all`. |
@@ -104,9 +104,9 @@ State lives in `DeviceState`, one per device.
 - `push_device_status()` sends the pending values in one command, moves them to `held`, and then refreshes `raw`.
 - `info` holds the `InfoProp` values as strings.
 - `unknown` holds columns the device sent that we do not know. They show up in diagnostics.
-- `supports(prop)` is true only if the prop is in `raw` and in the capability list. The beeper is never in `raw`, so it only needs the capability list.
+- `supports(prop)` is true only if the prop is in `raw` and in the capability list. The beeper is never in `raw`, so it only needs the capability list. A prop kept with `keep()` does not need to be in `raw` either.
 - `detects(prop)` is true if the device answered the prop at bind, whatever the capability list. The beeper is always detected.
-- `polled_properties` is the list that goes out on every poll. It only shrinks.
+- `polled_properties` is the list that goes out on every poll. It only shrinks, except that `add()` puts `DwatFul` in for a dehumidifier, and `keep()` keeps `Dmod`, `Dwet` and `WdSpd` for a dehumidifier even when the first poll did not have them or no feature needs them. See [protocol.md](protocol.md#dehumidifiers).
 
 ## Detection and capabilities
 

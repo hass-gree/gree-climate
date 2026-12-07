@@ -108,6 +108,20 @@ Answering a column is no proof that the unit uses it. One unit answers all three
 - `set_feature_humidity_control()` sends nothing when the unit already has the mode. Restore Entities sends the mode at each start, and sending target humidity again would reset `Dwet` to the lowest value.
 - `GreeDevice` remembers the last raw `Dwet` of target humidity for Cool and for Dry, in memory only. It learns from `set_feature_humidity_control_target()` and from a read in Cool or Dry with `Dmod` 0, but not while values wait to be sent or confirmed. Turning target humidity on sends the remembered value of the mode, kept in its range, or the lowest value. The Humidity Control select offers only the modes of the current operation mode.
 
+## Dehumidifiers
+
+Some dehumidifiers (seen: Toyotomi Reiko, issue 389) use the same protocol. They answer `Pow`, `WdSpd`, `DwatSen` and the AC columns `Dmod` and `Dwet`, but with other meanings.
+
+- A standalone unit that reports a `Dmod` value of `DehumidifierMode` and answers `DwatFul` (water tank full, `SENSOR_WATER_TANK_FULL`) is a dehumidifier. `DwatFul` alone is not enough, because some units answer every column with 0. A `Dmod` value that is also a `HumidityControlMode` does not count: 2 is smart dry on an AC, so auto detect never takes an AC for a dehumidifier. A dehumidifier in mode 2 needs the `device_type` option. `GreeDevice._detect_dehumidifier()` decides after the first poll, because the info request cannot tell.
+- `DwatFul` is not in `POLLED_PROPS`. Some AC firmwares ignore a whole status request that holds a column they do not know, and the unit then cannot bind. So `_probe_water_tank()` asks for `DwatFul` once, on its own, only for a unit that may be a dehumidifier: one with a `Dmod` of 5 or 9, or one the user set to `dehumidifier`. If the unit answers, `DeviceState.add()` puts it in the poll.
+- Not every dehumidifier answers `DwatFul` (seen: `U-WB05RT13V1.45`, `ModelType` 65536, which answers almost every AC column instead). So the device option `device_type` can set `dehumidifier` or `ac_unit` by hand. `ac_unit` skips the detection and the probe. A sub-unit ignores it.
+- `Dmod` is the mode: 2 dehumidify, 5 dry, 9 purify (`DehumidifierMode`). Another value reads as no mode. Confirmed on `U-WB05RT13` too.
+- Some dehumidifiers leave a column out in some modes (seen on `U-WB05RT13`: no `Dwet` in dehumidify, no `WdSpd` in dry). The first poll would then drop the column for good. So a dehumidifier keeps `Dmod`, `Dwet` and `WdSpd` with `DeviceState.keep()`: they stay polled and supported whatever the features, and read as unknown until the unit reports them. The detection runs before the pruning and `apply_capabilities()`, so it still sees `Dmod`.
+- `Dwet` is the target humidity, the same formula as on an AC: `(% - 15) / 5`. 3 is 30 % and 13 is 80 %.
+- `WdSpd` uses 0 auto, 1 low, 3 medium and 5 high.
+- `Mod` is 0 and the Gree app ignores it.
+- On a dehumidifier `feature_humidity_control` always reads as disabled, so the AC humidity control is never sent.
+
 ## Discovery and network
 
 - Local discovery is a plain text `{"t": "scan"}` UDP broadcast. The device answers with a `dev` pack encrypted with the generic key.

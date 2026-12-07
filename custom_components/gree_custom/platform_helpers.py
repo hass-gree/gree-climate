@@ -18,6 +18,7 @@ from .const import (
     CONF_SWING_MODES,
     CONF_TO_PROP_FEATURE_MAP,
     DEFAULT_SUPPORTED_FEATURES,
+    GATTR_DEHUMIDIFIER_FAN_SPEED,
     GATTR_FEAT_AUXILIARY_HEAT,
     GATTR_FEAT_ENERGY_SAVING,
     GATTR_FEAT_HUMIDITY,
@@ -35,12 +36,15 @@ _LOGGER = logging.getLogger(__name__)
 T = TypeVar("T", bound=GreeEntityDescription)
 
 # The props each feature needs. Humidity Control also writes the target, Dwet.
+# The fan speed of a dehumidifier gates nothing: an AC needs WdSpd for its
+# climate entity, and a dehumidifier keeps it, see GreeDevice._detect_dehumidifier.
 _FEATURE_PROPS: dict[str, list[GreeProp]] = {
     **ATTR_FEATURES_TO_PROP_MAP,
     GATTR_FEAT_HUMIDITY: [
         *ATTR_FEATURES_TO_PROP_MAP[GATTR_FEAT_HUMIDITY],
         GreeProp.FEATURE_HUMIDITY_TARGET,
     ],
+    GATTR_DEHUMIDIFIER_FAN_SPEED: [],
 }
 
 # Props that stay polled whatever the features. Every unit has Pow, and the

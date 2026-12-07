@@ -110,6 +110,7 @@ class GreeProp(StrEnum):
     SENSOR_COMPRESSOR_TEMPERATURE = "CompressorTem"
     SENSOR_INDOOR_COIL_TEMPERATURE = "InEvaTem"
     SENSOR_OUTDOOR_COIL_TEMPERATURE = "OutEvaTem"
+    SENSOR_WATER_TANK_FULL = "DwatFul"
 
     # If set to 0 the unit will beep on every command
     BEEPER = "Buzzer_ON_OFF"
@@ -123,7 +124,9 @@ PROP_KEY_TO_ENUM = {prop.value: prop for prop in GreeProp}
 # never read. The first poll drops every prop a device does not answer, so a
 # unit without the zone controller columns asks for them only once.
 POLLED_PROPS: tuple[GreeProp, ...] = tuple(
-    p for p in GreeProp if p not in (GreeProp.BEEPER, GreeProp.BEEPER_NEW)
+    p
+    for p in GreeProp
+    if p not in (GreeProp.BEEPER, GreeProp.BEEPER_NEW, GreeProp.SENSOR_WATER_TANK_FULL)
 )
 
 
@@ -188,7 +191,6 @@ class OtherProps(StrEnum):
     UNKN_DnPUDSwing = "DnPUDSwing"
     UNKN_Dpump = "Dpump"
     UNKN_DsplySt = "DsplySt"
-    UNKN_DwatFul = "DwatFul"
     UNKN_Elc1Kwh = "Elc1Kwh"
     UNKN_ElcAllKwhClr = "ElcAllKwhClr"
     UNKN_ElcAllKwhH = "ElcAllKwhH"
@@ -505,6 +507,15 @@ class AuxiliaryHeatMode(IntEnum):
 
 
 @unique
+class DehumidifierMode(IntEnum):
+    """Enumeration of the dehumidifier modes (Dmod)."""
+
+    dehumidify = 2
+    dry = 5
+    purify = 9
+
+
+@unique
 class DeviceType(StrEnum):
     """What kind of device a unit is. Known after the first bind.
 
@@ -522,6 +533,8 @@ class DeviceType(StrEnum):
     ZONE_CONTROLLER = "zone_controller"
     # Sub-unit 01 to 08 of a zone controller
     ZONE = "zone"
+    # A standalone dehumidifier
+    DEHUMIDIFIER = "dehumidifier"
 
 
 # The sub-units of a zone controller. They number the modes in their own way.
