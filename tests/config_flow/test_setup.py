@@ -23,6 +23,8 @@ from custom_components.gree_custom.const import (
     CONF_DEVICES,
     CONF_EXTRA_SCAN_HOSTS,
     CONF_MAC_CONTROLLER_CLOUD,
+    CONF_PREFER_CLOUD,
+    CONF_UID,
     CONFENTRY_ID_LOCAL_ONLY,
     DOMAIN,
 )
@@ -45,6 +47,7 @@ from tests.config_flow.conftest import (
     MAC_B,
     MAC_C,
     GreeEnv,
+    add_entry,
     binds,
     registry_device,
     start_reconfigure,
@@ -124,6 +127,47 @@ async def test_user_setup_with_cloud_and_local(
     assert gree.broker.clients[0].exited
     assert len(gree.open_mqtt()) == 1
     gree.assert_only_entry_connections()
+
+
+async def test_a_migrated_device_gets_the_cloud_side_of_its_connection(
+    hass: HomeAssistant, gree: GreeEnv
+) -> None:
+    """A unit added over the LAN keeps a cloud controller MAC when moved.
+
+    The cloud entry takes it over from the local-only entry. That stored config
+    only has the local side, so the move fills the cloud side in from the
+    discovery that matched the device.
+    """
+    host_a = await gree.start_udp(gree.devices[MAC_A])
+    local_entry = await add_entry(hass, ["local"], [MAC_A], [host_a])
+    assert local_entry.unique_id == CONFENTRY_ID_LOCAL_ONLY
+
+    # The cloud flow picks only B, so A is moved and not configured again
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_DISCOVERY: ["cloud", "local"]}
+    )
+    result = await submit(hass, result, **CLOUD_LOGIN)
+    result = await submit(hass, result, **{CONF_EXTRA_SCAN_HOSTS: [host_a]})
+    result = await submit(hass, result, **{CONF_DEVICES: [MAC_B]})
+    result = await submit_device_forms(hass, result, [MAC_B])
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+
+    entry = result["result"]
+    assert entry.state is ConfigEntryState.LOADED
+    assert set(entry.data[CONF_DEVICES]) == {MAC_A, MAC_B}
+    assert hass.config_entries.async_entries(DOMAIN) == [entry]
+
+    conn_a = entry.data[CONF_DEVICES][MAC_A][CONF_DEVICE_CONNECTION]
+    # The cloud side came from the discovery, so MQTT has something to address
+    assert conn_a[CONF_DEVICE_CONNECTION_CLOUD][CONF_MAC_CONTROLLER_CLOUD] == MAC_A
+    assert conn_a[CONF_UID] == USER_ID
+    # The local side, and the preference for it, are untouched
+    assert conn_a[CONF_DEVICE_CONNECTION_LOCAL][CONF_HOST] == host_a
+    assert conn_a[CONF_DEVICE_CONNECTION_CLOUD][CONF_PREFER_CLOUD] is False
 
 
 async def test_closing_the_user_flow_after_login_closes_its_connection(
@@ -332,6 +376,33 @@ async def test_setup_refreshes_a_revoked_token_once(
     assert any("refused the stored token" in line for line in component_logs.warnings())
 
     assert [c.options["password"] for c in gree.open_mqtt()] == [NEW_TOKEN]
+    gree.assert_only_entry_connections()
+
+
+async def test_setup_binds_a_cloud_device_that_ignores_the_handshake(
+    hass: HomeAssistant,
+    gree: GreeEnv,
+    cloud_entry: ConfigEntry,
+    component_logs: RecordingHandler,
+) -> None:
+    """A cloud device may never answer bind, as on the China Mainland broker.
+
+    The account already holds the real key, so the setup falls back to it and
+    still loads the entry. Local UDP devices keep their normal handshake.
+    """
+    gree.devices[MAC_B].answer_bind = False
+    await hass.config_entries.async_reload(cloud_entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert cloud_entry.state is ConfigEntryState.LOADED
+    assert not reauth_flows(hass)
+    assert binds(gree.devices[MAC_B]) >= 1
+    assert any(
+        "cloud account instead" in line
+        for line in component_logs.messages(logging.INFO)
+    )
+    # Falling back to the account key is expected here, not a failure.
+    assert not [r for r in component_logs.records if r.levelno >= logging.ERROR]
     gree.assert_only_entry_connections()
 
 

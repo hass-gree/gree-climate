@@ -17,6 +17,7 @@ from .api import (
 )
 from .cipher import CipherBase, EncryptionVersion, get_cipher
 from .const import (
+    CLOUD_BIND_REPLY_TIMEOUT,
     MIN_PACK_PROPS,
     PROBE_TIMEOUT,
     STATUS_CANARY_PROP,
@@ -92,6 +93,19 @@ class DeviceApiClient:
             force_bind
             or self._transport.get_controller_binding_info(self.controller_mac) is None
         ):
+            # A cloud MQTT transport cannot fall back to another encryption
+            # version, and a device that is already in the Gree account has
+            # nothing to learn from the bind reply: the account holds its real
+            # key, and some devices (notably on the China Mainland broker)
+            # never answer a bind at all. Send the bind packet, but treat the
+            # reply as optional: wait only briefly and then continue with the
+            # account key. Local UDP still performs the normal handshake with
+            # the full timeout to discover the key.
+            use_account_key = (
+                not force_bind
+                and bool(preferred_key)
+                and not self._transport.bind_fallback
+            )
             try:
                 result = await gree_try_bind(
                     self.controller_mac,
@@ -100,26 +114,44 @@ class DeviceApiClient:
                     preferred_key,
                     self._transport,
                     mac_device=self._mac,
+                    reply_timeout=(
+                        CLOUD_BIND_REPLY_TIMEOUT if use_account_key else None
+                    ),
                 )
 
-            except Exception:
-                _LOGGER.exception("Error while binding")
-                await self._transport.remove_device(
-                    mac_addr=self._mac,
-                    mac_addr_controller=self.controller_mac,
-                    listener=self._handle_transport_message,
-                )
-                raise
+            except GreeError as bind_error:
+                if not use_account_key:
+                    _LOGGER.exception("Error while binding")
+                    await self._transport.remove_device(
+                        mac_addr=self._mac,
+                        mac_addr_controller=self.controller_mac,
+                        listener=self._handle_transport_message,
+                    )
+                    raise
 
-            else:
-                self._transport.set_controller_binding_info(self.controller_mac, result)
+                version = preferred_version or EncryptionVersion.V1
+                result = BindingInfo(
+                    encryption_key=preferred_key,
+                    encryption_version=version,
+                    cipher=get_cipher(version, preferred_key),
+                )
                 _LOGGER.info(
-                    "[%s] Device is bound with version %s and key %s via %s",
+                    "[%s] Bind via %s failed (%s). Using encryption key %s "
+                    "from the cloud account instead",
                     self.controller_mac,
-                    result.encryption_version,
-                    redact_str(result.encryption_key),
                     self._transport,
+                    bind_error,
+                    redact_str(preferred_key),
                 )
+
+            self._transport.set_controller_binding_info(self.controller_mac, result)
+            _LOGGER.info(
+                "[%s] Device is bound with version %s and key %s via %s",
+                self.controller_mac,
+                result.encryption_version,
+                redact_str(result.encryption_key),
+                self._transport,
+            )
 
         self._available = True
 
