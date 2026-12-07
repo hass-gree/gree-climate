@@ -13,6 +13,7 @@ is bound.
 # pytest pattern, not shadowing.
 
 from collections.abc import AsyncIterator
+import logging
 from typing import Any
 
 from aiogree import device_api_client, transport_mqtt
@@ -1623,6 +1624,7 @@ async def test_an_mqtt_transport_without_a_controller_mac_is_skipped(
         "No controller MAC provided for MQTT transport" in line
         for line in gree_logs.messages()
     )
+    assert not [r for r in gree_logs.records if r.levelno >= logging.ERROR]
 
 
 async def test_a_firmware_check_without_a_code_gives_nothing(

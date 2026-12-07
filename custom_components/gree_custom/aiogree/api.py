@@ -1694,6 +1694,10 @@ async def gree_discover_device_local(
             # A local scan has no MAC yet; UDP ignores it anyway.
             mac_device=None,
         )
+    except GreeConnectionError:
+        # A host that does not answer a scan is common during DHCP discovery.
+        _LOGGER.debug("No device answered a targeted scan of %s", ip_address)
+        return discovered_devices
     except Exception:
         _LOGGER.exception("Fail in targeted scan")
         return discovered_devices
