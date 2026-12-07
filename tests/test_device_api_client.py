@@ -144,6 +144,46 @@ async def test_a_device_that_never_answers_the_bind(device: FakeGreeDevice) -> N
     assert not client.bound
 
 
+class CloudPushTransport(FakePushTransport):
+    """A push transport that tries one bind version only, the way MQTT does.
+
+    `GreeMqttTransport` sets `bind_fallback` to False, so a cloud device gets a
+    single bind attempt and cannot retry with the other encryption version.
+    """
+
+    bind_fallback = False
+
+
+async def test_a_cloud_device_that_ignores_the_bind_still_polls(
+    gree_logs: RecordingHandler,
+) -> None:
+    """A device in the cloud account needs no bind reply to be usable.
+
+    The China Mainland service does not answer bind for a device that is
+    already in the account. The account key is the only key the reply would
+    carry, so the client waits CLOUD_BIND_REPLY_TIMEOUT, keeps that key and
+    carries on with status requests, which the device answers.
+    """
+    fake = FakeGreeDevice(answer_bind=False)
+    transport = CloudPushTransport(fake)
+    client = DeviceApiClient(mac=fake.mac, userid=0)
+    await client.set_transport(transport)
+
+    await client.bind(fake.mac, preferred_key=DEFAULT_SESSION_KEY)
+
+    try:
+        result = await client.query_props([GreeProp.POWER.value])
+    finally:
+        await transport.disconnect()
+
+    assert client.bound
+    assert client.encryption_key == DEFAULT_SESSION_KEY
+    assert result.prop_values == {GreeProp.POWER.value: "1"}
+    # The bind packet still goes out; only the reply is given up on.
+    assert bind_requests(fake) == 1
+    assert not [r for r in gree_logs.records if r.levelno >= logging.ERROR]
+
+
 async def test_a_v2_device_binds_without_an_error_line(
     gree_logs: RecordingHandler,
 ) -> None:
