@@ -23,6 +23,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 from homeassistant.helpers.typing import StateType
 
+from .aiogree.api import Pm25Level
 from .aiogree.device import GreeDevice
 from .const import (
     GATTR_COMPRESSOR_FREQUENCY,
@@ -33,6 +34,7 @@ from .const import (
     GATTR_INDOOR_TEMPERATURE,
     GATTR_OUTDOOR_COIL_TEMPERATURE,
     GATTR_OUTDOOR_TEMPERATURE,
+    GATTR_PM25_LEVEL,
 )
 from .coordinator import GreeConfigEntry, GreeCoordinator
 from .entity import GreeEntity, GreeEntityDescription
@@ -46,7 +48,7 @@ class GreeSensorDescription(
 ):
     """Description of a Gree temperature sensor."""
 
-    value_func: Callable[[GreeDevice], float | None]
+    value_func: Callable[[GreeDevice], float | str | None]
 
 
 SENSOR_TYPES: list[GreeSensorDescription] = [
@@ -135,6 +137,18 @@ SENSOR_TYPES: list[GreeSensorDescription] = [
         entity_registry_enabled_default=False,
         entity_category=EntityCategory.DIAGNOSTIC,
         value_func=lambda device: device.outdoor_coil_temperature_c,
+    ),
+    # Only a dehumidifier is asked for PM2P5, see GreeDevice._detect_dehumidifier.
+    # The unit reports a level like the Gree app, not a value in µg/m³.
+    GreeSensorDescription(
+        auto_device_support=True,
+        key=GATTR_PM25_LEVEL,
+        translation_key=GATTR_PM25_LEVEL,
+        device_class=SensorDeviceClass.ENUM,
+        options=[level.name for level in Pm25Level],
+        value_func=lambda device: (
+            level.name if (level := device.pm25_level) is not None else None
+        ),
     ),
 ]
 

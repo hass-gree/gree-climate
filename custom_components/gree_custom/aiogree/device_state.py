@@ -18,7 +18,9 @@ _LOGGER = logging.getLogger(__name__)
 
 # Props that are only written, never read: the beeper. A device never reports
 # them, so they count as detected on every device.
-WRITE_ONLY_PROPS: frozenset[GreeProp] = frozenset(GreeProp) - frozenset(POLLED_PROPS)
+WRITE_ONLY_PROPS: frozenset[GreeProp] = frozenset(
+    {GreeProp.BEEPER, GreeProp.BEEPER_NEW}
+)
 
 
 class DeviceState:
@@ -52,6 +54,8 @@ class DeviceState:
         self._unknown: dict[str, str] = {}
 
         self._capabilities = set(capabilities)
+        # Props that stay polled and supported when the device leaves them out.
+        self._kept: set[GreeProp] = set()
 
         # Poll everything but beeper
         self._props_to_poll: tuple[GreeProp, ...] = POLLED_PROPS
@@ -239,8 +243,23 @@ class DeviceState:
         capabilities.
         """
         return prop in self._capabilities and (
-            prop in self._raw or prop in WRITE_ONLY_PROPS
+            prop in self._raw or prop in WRITE_ONLY_PROPS or prop in self._kept
         )
+
+    def add(self, prop: GreeProp) -> None:
+        """Start polling a property that is not in the default poll."""
+        if prop not in self._props_to_poll:
+            self._props_to_poll = (*self._props_to_poll, prop)
+
+    def keep(self, prop: GreeProp) -> None:
+        """Poll and support a property even when the device leaves it out.
+
+        Some devices only report a column in some modes. Until the device
+        reports it, `get()` returns the default. No feature can gate it.
+        """
+        self.add(prop)
+        self._kept.add(prop)
+        self._capabilities.add(prop)
 
     def detects(self, prop: GreeProp) -> bool:
         """Return True if the device answered the prop at bind.
@@ -249,7 +268,7 @@ class DeviceState:
         bind is done it falls back to what was reported so far.
         """
         if self._detected is None:
-            return prop in self._raw or prop in WRITE_ONLY_PROPS
+            return prop in self._raw or prop in WRITE_ONLY_PROPS or prop in self._kept
         return prop in self._detected
 
     def remove(self, prop: GreeProp) -> None:
@@ -273,7 +292,7 @@ class DeviceState:
         # Check raw only, not supports(): the capabilities must not change
         # what is detected. They are applied later, in apply_capabilities.
         for p in self._props_to_poll:
-            if p not in self._raw:
+            if p not in self._raw and p not in self._kept:
                 self.remove(p)
 
     def apply_capabilities(self) -> None:
