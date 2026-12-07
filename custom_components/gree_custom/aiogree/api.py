@@ -523,6 +523,7 @@ class DehumidifierMode(IntEnum):
     purify = 9
 
 
+@unique
 class Pm25Level(IntEnum):
     """Enumeration of the PM2.5 levels (PM2P5), as the Gree app shows them.
 

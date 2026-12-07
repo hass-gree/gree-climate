@@ -447,8 +447,7 @@
                 "humidity_control": "Controlo de Humidade",
                 "auxiliary_heat": "Aquecimento Auxiliar",
                 "compressor_running": "Compressor em Funcionamento",
-                "zone": "Interruptor de Zona",
-                "dehumidifier_fan_speed": "Velocidade da ventoinha"
+                "zone": "Interruptor de Zona"
             }
         },
         "hvac_modes": {

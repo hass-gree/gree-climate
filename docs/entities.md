@@ -72,7 +72,7 @@ A unit is a dehumidifier when you pick **Dehumidifier** as its **Device Type** i
 | Entity | What it does |
 |---|---|
 | Dehumidifier | On and off, the target humidity from 30 to 80 % in steps of 5, and the mode: Dehumidify, Dry or Purify. The current humidity comes from the unit. The action shows Drying in Dehumidify and Dry. In Purify the unit does not remove water, so there is no action and the card shows On. |
-| Fan Speed | A select with Auto, Low, Medium and High. Created when the feature Fan Speed is ticked. A dehumidifier set up before 5.1.1 with a saved feature list needs it ticked in Reconfigure. |
+| Fan Speed | A select with Auto, Low, Medium and High. |
 | Water Tank Full | A binary sensor that is on when the tank is full. |
 | PM2.5 | The air quality level as the Gree app shows it: Excellent, Good or Bad. It is a level, not a value in µg/m³. Created when the unit answers the column. It is unknown when the unit sends no reading. |
 

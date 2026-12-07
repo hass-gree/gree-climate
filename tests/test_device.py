@@ -2312,16 +2312,14 @@ async def test_a_dehumidifier_that_ignores_pm25_still_polls() -> None:
         fake.close()
 
 
-def test_the_pm25_level_is_asked_only_once_in_a_full_sweep() -> None:
-    """PM2P5 moved from the unknown props to GreeProp, not into both."""
-    assert GreeProp.SENSOR_PM25_LEVEL.value == "PM2P5"
-    assert "PM2P5" not in {prop.value for prop in OtherProps}
-
-
-def test_the_water_tank_is_asked_only_once_in_a_full_sweep() -> None:
-    """DwatFul moved from the unknown props to the polled props, not into both."""
-    assert GreeProp.SENSOR_WATER_TANK_FULL.value == "DwatFul"
-    assert "DwatFul" not in {prop.value for prop in OtherProps}
+@pytest.mark.parametrize(
+    "prop", [GreeProp.SENSOR_WATER_TANK_FULL, GreeProp.SENSOR_PM25_LEVEL]
+)
+def test_a_dehumidifier_column_is_asked_only_once_in_a_full_sweep(
+    prop: GreeProp,
+) -> None:
+    """The column moved from the unknown props to GreeProp, not into both."""
+    assert prop.value not in {other.value for other in OtherProps}
 
 
 # A real Gree dehumidifier (U-WB05RT13 V1.45, ModelType 65536). It does not

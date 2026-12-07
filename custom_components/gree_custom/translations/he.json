@@ -247,8 +247,7 @@
                 "humidity_control": "בקרת לחות",
                 "auxiliary_heat": "חימום עזר",
                 "compressor_running": "מדחס פועל",
-                "zone": "מתג אזור",
-                "dehumidifier_fan_speed": "מהירות מאוורר"
+                "zone": "מתג אזור"
             }
         },
         "device_type": {

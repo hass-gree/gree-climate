@@ -247,8 +247,7 @@
                 "humidity_control": "Humidity Control",
                 "auxiliary_heat": "Auxiliary Heat",
                 "compressor_running": "Compressor Running",
-                "zone": "Zone Switch",
-                "dehumidifier_fan_speed": "Fan Speed"
+                "zone": "Zone Switch"
             }
         },
         "device_type": {

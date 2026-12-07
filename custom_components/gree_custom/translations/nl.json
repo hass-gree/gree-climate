@@ -247,8 +247,7 @@
                 "humidity_control": "Vochtigheidsregeling",
                 "auxiliary_heat": "Elektrische bijverwarming",
                 "compressor_running": "Compressor actief",
-                "zone": "Zoneschakelaar",
-                "dehumidifier_fan_speed": "Ventilatorsnelheid"
+                "zone": "Zoneschakelaar"
             }
         },
         "device_type": {

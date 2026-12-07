@@ -77,6 +77,8 @@ class GreeDehumidifier(GreeEntity, HumidifierEntity, RestoreEntity):  # pyright:
     _attr_min_humidity = MIN_HUM_DEHUMIDIFIER_P
     _attr_max_humidity = MAX_HUM_DEHUMIDIFIER_P
     _attr_target_humidity_step = HUM_STEP_P
+    _attr_supported_features = HumidifierEntityFeature.MODES
+    _attr_available_modes = [mode.name for mode in DehumidifierMode]
 
     def __init__(
         self,
@@ -90,9 +92,6 @@ class GreeDehumidifier(GreeEntity, HumidifierEntity, RestoreEntity):  # pyright:
 
         self.entity_description = description
         self._attr_name = None
-
-        self._attr_supported_features = HumidifierEntityFeature.MODES
-        self._attr_available_modes = [mode.name for mode in DehumidifierMode]
 
         _LOGGER.debug(
             "Initialized humidifier: %s (check_availability=%s)",
@@ -183,8 +182,6 @@ class GreeDehumidifier(GreeEntity, HumidifierEntity, RestoreEntity):  # pyright:
 
         finally:
             await self.coordinator.async_request_refresh()
-
-        self.async_write_ha_state()
 
     @override
     async def async_turn_on(self, **kwargs: Any) -> None:

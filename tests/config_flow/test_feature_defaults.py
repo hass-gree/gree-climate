@@ -355,15 +355,6 @@ async def test_a_dehumidifier_form_leaves_out_the_climate_options(
         CONF_SWING_HORIZONTAL_MODES,
     } & set(_field_names(schema))
     assert GATTR_FEAT_HUMIDITY not in features
-    assert GATTR_DEHUMIDIFIER_FAN_SPEED in features
-
-
-async def test_an_ac_form_has_no_dehumidifier_fan_speed(hass: HomeAssistant) -> None:
-    """An AC sets its fan speed in the climate entity."""
-    schema = setup_device_options_schema(hass, _unit_with_every_prop(), None)
-    _, features = _features_field(schema)
-
-    assert GATTR_DEHUMIDIFIER_FAN_SPEED not in features
 
 
 def test_only_a_dehumidifier_gets_the_dehumidifier_entities() -> None:
@@ -380,10 +371,3 @@ def test_only_a_dehumidifier_gets_the_dehumidifier_entities() -> None:
 
         assert (GATTR_WATER_TANK_FULL in sensors) is expected
         assert (GATTR_DEHUMIDIFIER_FAN_SPEED in selects) is expected
-
-
-def test_the_dehumidifier_fan_speed_feature_gates_no_column() -> None:
-    """An AC without the feature still polls and sends its fan speed."""
-    capabilities = device_capabilities({CONF_DEVICE_OPTIONS: {CONF_FEATURES: []}})
-
-    assert GreeProp.FAN_SPEED in capabilities

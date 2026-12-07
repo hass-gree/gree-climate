@@ -247,8 +247,7 @@
                 "humidity_control": "Kontrola wilgotności",
                 "auxiliary_heat": "Dogrzewanie",
                 "compressor_running": "Praca sprężarki",
-                "zone": "Przełącznik strefy",
-                "dehumidifier_fan_speed": "Prędkość wentylatora"
+                "zone": "Przełącznik strefy"
             }
         },
         "device_type": {

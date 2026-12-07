@@ -177,7 +177,6 @@ ATTR_FEATURES_TO_PROP_MAP: dict[str, list[GreeProp]] = {
     GATTR_FEAT_HUMIDITY: [GreeProp.FEATURE_HUMIDITY_CONTROL],
     GATTR_FEAT_AUXILIARY_HEAT: [GreeProp.FEAT_AUXILIARY_HEAT],
     GATTR_ZONE: [GreeProp.POWER],
-    GATTR_DEHUMIDIFIER_FAN_SPEED: [GreeProp.FAN_SPEED],
     # Compressor Frequency, Compressor Running and idle in the HVAC action.
     # Some units answer CompressorFqy with 0 at all times (issue 615).
     GATTR_COMPRESSOR_RUNNING: [GreeProp.SENSOR_COMPRESSOR_FREQUENCY],
@@ -186,10 +185,6 @@ ATTR_FEATURES_TO_PROP_MAP: dict[str, list[GreeProp]] = {
 # Features that only a zone has. Every unit has a Pow column, so the props
 # alone cannot tell.
 ZONE_ONLY_FEATURES: list[str] = [GATTR_ZONE]
-
-# Features that only a dehumidifier has. An AC sets its fan speed in the
-# climate entity.
-DEHUMIDIFIER_ONLY_FEATURES: list[str] = [GATTR_DEHUMIDIFIER_FAN_SPEED]
 
 # Features the user must turn on. Many units answer the column without having
 # the function, so these are not in DEFAULT_SUPPORTED_FEATURES and are not
@@ -225,6 +220,7 @@ CONF_TO_PROP_FEATURE_MAP: dict[str, list[GreeProp]] = {
         GreeProp.TARGET_TEMPERATURE_1,
         GreeProp.TARGET_TEMPERATURE_2,
     ],
+    GATTR_DEHUMIDIFIER_FAN_SPEED: [GreeProp.FAN_SPEED],
     # SENSORS
     **ATTR_SENSORS_TO_PROP_MAP,
     # FEATURES
@@ -307,7 +303,6 @@ DEFAULT_SUPPORTED_FEATURES = [
     GATTR_FEAT_SENSOR_LIGHT,
     GATTR_FAULTS,
     GATTR_ZONE,
-    GATTR_DEHUMIDIFIER_FAN_SPEED,
 ]
 
 UNITS_GREE_TO_HA = {

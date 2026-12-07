@@ -247,8 +247,7 @@
                 "humidity_control": "Páratartalom-szabályozás",
                 "auxiliary_heat": "Kiegészítő fűtés",
                 "compressor_running": "Kompresszor működik",
-                "zone": "Zónakapcsoló",
-                "dehumidifier_fan_speed": "Ventilátor sebesség"
+                "zone": "Zónakapcsoló"
             }
         },
         "device_type": {

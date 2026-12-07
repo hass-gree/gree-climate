@@ -94,7 +94,6 @@ from .const import (
     DEFAULT_SETPOINT_MEMORY,
     DEFAULT_SWING_HORIZONTAL_MODES,
     DEFAULT_SWING_MODES,
-    DEHUMIDIFIER_ONLY_FEATURES,
     DEVICE_TYPE_AUTO,
     DEVICE_TYPE_OPTIONS,
     DOMAIN,
@@ -775,8 +774,6 @@ def setup_device_options_schema(  # noqa: C901
     valid_features = []
     for feat, props in ATTR_FEATURES_TO_PROP_MAP.items():
         if feat in ZONE_ONLY_FEATURES and not is_zone:
-            continue
-        if feat in DEHUMIDIFIER_ONLY_FEATURES and not is_dehumidifier:
             continue
         if feat == GATTR_FEAT_HUMIDITY and is_dehumidifier:
             continue

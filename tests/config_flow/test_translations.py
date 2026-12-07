@@ -113,9 +113,6 @@ def test_the_dehumidifier_has_a_text_for_every_mode(language: str) -> None:
     ]["mode"]["state"]
 
     assert sorted(modes) == sorted(m.name for m in DehumidifierMode)
-    assert translations(language)["selector"]["features"]["options"][
-        "dehumidifier_fan_speed"
-    ]
 
 
 @pytest.mark.parametrize("language", LANGUAGES)

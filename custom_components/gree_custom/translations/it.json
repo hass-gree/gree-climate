@@ -247,8 +247,7 @@
                 "humidity_control": "Controllo umidità",
                 "auxiliary_heat": "Riscaldamento ausiliario",
                 "compressor_running": "Compressore in funzione",
-                "zone": "Interruttore zona",
-                "dehumidifier_fan_speed": "Velocità ventola"
+                "zone": "Interruttore zona"
             }
         },
         "device_type": {

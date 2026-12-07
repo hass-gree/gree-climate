@@ -247,8 +247,7 @@
                 "humidity_control": "Контроль влажности",
                 "auxiliary_heat": "Дополнительный обогрев",
                 "compressor_running": "Работа компрессора",
-                "zone": "Зональный переключатель",
-                "dehumidifier_fan_speed": "Скорость вентилятора"
+                "zone": "Зональный переключатель"
             }
         },
         "device_type": {

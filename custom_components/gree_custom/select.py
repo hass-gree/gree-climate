@@ -137,6 +137,7 @@ SELECT_TYPES: list[GreeSelectDescription] = [
         updates_device=True,
     ),
     GreeSelectDescription(
+        auto_device_support=True,
         key=GATTR_DEHUMIDIFIER_FAN_SPEED,
         translation_key=GATTR_DEHUMIDIFIER_FAN_SPEED,
         device_filter=lambda device: device.device_type is DeviceType.DEHUMIDIFIER,
