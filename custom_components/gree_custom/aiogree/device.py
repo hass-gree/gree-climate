@@ -201,7 +201,8 @@ class GreeDevice:
 
         if mqtt_transport:
             if not mqtt_controller_mac:
-                _LOGGER.error("No controller MAC provided for MQTT transport")
+                # A device without a cloud controller is expected to skip MQTT.
+                _LOGGER.debug("No controller MAC provided for MQTT transport")
             else:
                 attempts.append(
                     (mqtt_transport, mqtt_controller_mac, EncryptionVersion.V1)

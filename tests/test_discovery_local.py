@@ -14,6 +14,7 @@ seconds. Keep windows short unless the test is about the window.
 # pytest pattern, not shadowing.
 
 from collections.abc import AsyncIterator, Callable
+import logging
 from typing import Any, override
 
 from aiogree.cipher import EncryptionVersion
@@ -117,6 +118,23 @@ async def test_a_device_that_never_answers_gives_an_empty_list(
 
     assert found == []
     assert len(device.requests) == 1
+
+
+async def test_a_silent_targeted_scan_logs_no_error(
+    loopback_ip: str, discover_one: DiscoverOne, gree_logs: RecordingHandler
+) -> None:
+    """A host that ignores a scan is normal during DHCP discovery."""
+    device = FakeGreeDevice(answer_scan=False)
+    await device.start(loopback_ip, DISCOVERY_PORT)
+
+    try:
+        found = await discover_one(device.host, timeout=1)
+    finally:
+        device.close()
+
+    assert found == []
+    assert not [r for r in gree_logs.records if r.levelno >= logging.ERROR]
+    assert any("No device answered a targeted scan" in m for m in gree_logs.messages())
 
 
 async def test_two_devices_on_two_addresses_are_both_found(
