@@ -289,6 +289,14 @@
             },
             "outdoor_coil_temperature": {
                 "name": "טמפרטורת סליל חיצוני"
+            },
+            "pm25_level": {
+                "name": "PM2.5",
+                "state": {
+                    "excellent": "מצוין",
+                    "good": "טוב",
+                    "bad": "גרוע"
+                }
             }
         },
         "binary_sensor": {

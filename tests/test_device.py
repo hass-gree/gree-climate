@@ -27,6 +27,7 @@ from aiogree.api import (
     InfoProp,
     OperationMode,
     OtherProps,
+    Pm25Level,
     SleepMode,
     TemperatureUnits,
     VerticalSwingMode,
@@ -2157,6 +2158,8 @@ async def test_an_ac_unit_is_not_a_dehumidifier(
     assert bound.device_type is DeviceType.AC_UNIT
     assert GreeProp.SENSOR_WATER_TANK_FULL.value not in asked
     assert not bound.supports_property(GreeProp.SENSOR_WATER_TANK_FULL)
+    assert GreeProp.SENSOR_PM25_LEVEL.value not in asked
+    assert not bound.supports_property(GreeProp.SENSOR_PM25_LEVEL)
 
 
 async def test_an_ac_that_ignores_dwatful_still_binds_and_polls() -> None:
@@ -2260,6 +2263,59 @@ async def test_an_unknown_dehumidifier_mode_reads_as_no_mode(
         assert device.dehumidifier_mode is None
     finally:
         await transport.disconnect()
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        (1, Pm25Level.excellent),
+        (2, Pm25Level.good),
+        (3, Pm25Level.bad),
+        (0, None),
+        (7, None),
+    ],
+)
+async def test_a_dehumidifier_reads_its_pm25_level(
+    dehumidifier: FakeGreeDevice, raw: int, expected: Pm25Level | None
+) -> None:
+    """PM2P5 is asked once the unit is a dehumidifier, then polled as a level."""
+    device, transport = await bind(dehumidifier)
+
+    try:
+        assert device.supports_property(GreeProp.SENSOR_PM25_LEVEL)
+
+        dehumidifier.values[GreeProp.SENSOR_PM25_LEVEL.value] = raw
+        await device.fetch_device_status()
+
+        assert device.pm25_level is expected
+    finally:
+        await transport.disconnect()
+
+
+async def test_a_dehumidifier_that_ignores_pm25_still_polls() -> None:
+    """A unit that ignores a request with PM2P5 has no PM2.5 level and keeps polling."""
+    fake = FakeGreeDevice(ignored_props={GreeProp.SENSOR_PM25_LEVEL.value})
+    fake.values.update(DEHUMIDIFIER_VALUES)
+    await fake.start()
+    device, transport = await bind(fake)
+
+    try:
+        fake.values[GreeProp.SENSOR_WATER_TANK_FULL.value] = 1
+        await device.fetch_device_status()
+
+        assert device.device_type is DeviceType.DEHUMIDIFIER
+        assert not device.supports_property(GreeProp.SENSOR_PM25_LEVEL)
+        assert device.pm25_level is None
+        assert device.water_tank_full is True
+    finally:
+        await transport.disconnect()
+        fake.close()
+
+
+def test_the_pm25_level_is_asked_only_once_in_a_full_sweep() -> None:
+    """PM2P5 moved from the unknown props to GreeProp, not into both."""
+    assert GreeProp.SENSOR_PM25_LEVEL.value == "PM2P5"
+    assert "PM2P5" not in {prop.value for prop in OtherProps}
 
 
 def test_the_water_tank_is_asked_only_once_in_a_full_sweep() -> None:

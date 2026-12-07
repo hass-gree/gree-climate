@@ -289,6 +289,14 @@
             },
             "outdoor_coil_temperature": {
                 "name": "室外盘管温度"
+            },
+            "pm25_level": {
+                "name": "PM2.5",
+                "state": {
+                    "excellent": "优",
+                    "good": "良",
+                    "bad": "差"
+                }
             }
         },
         "binary_sensor": {

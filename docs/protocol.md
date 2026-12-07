@@ -113,7 +113,7 @@ Answering a column is no proof that the unit uses it. One unit answers all three
 Some dehumidifiers (seen: Toyotomi Reiko, issue 389) use the same protocol. They answer `Pow`, `WdSpd`, `DwatSen` and the AC columns `Dmod` and `Dwet`, but with other meanings.
 
 - A standalone unit that reports a `Dmod` value of `DehumidifierMode` and answers `DwatFul` (water tank full, `SENSOR_WATER_TANK_FULL`) is a dehumidifier. `DwatFul` alone is not enough, because some units answer every column with 0. A `Dmod` value that is also a `HumidityControlMode` does not count: 2 is smart dry on an AC, so auto detect never takes an AC for a dehumidifier. A dehumidifier in mode 2 needs the `device_type` option. `GreeDevice._detect_dehumidifier()` decides after the first poll, because the info request cannot tell.
-- `DwatFul` is not in `POLLED_PROPS`. Some AC firmwares ignore a whole status request that holds a column they do not know, and the unit then cannot bind. So `_probe_water_tank()` asks for `DwatFul` once, on its own, only for a unit that may be a dehumidifier: one with a `Dmod` of 5 or 9, or one the user set to `dehumidifier`. If the unit answers, `DeviceState.add()` puts it in the poll.
+- `DwatFul` is not in `POLLED_PROPS`. Some AC firmwares ignore a whole status request that holds a column they do not know, and the unit then cannot bind. So `_probe_prop()` asks for `DwatFul` once, on its own, only for a unit that may be a dehumidifier: one with a `Dmod` of 5 or 9, or one the user set to `dehumidifier`. If the unit answers, `DeviceState.add()` puts it in the poll.
 - Not every dehumidifier answers `DwatFul` (seen: `U-WB05RT13V1.45`, `ModelType` 65536, which answers almost every AC column instead). So the device option `device_type` can set `dehumidifier` or `ac_unit` by hand. `ac_unit` skips the detection and the probe. A sub-unit ignores it.
 - `Dmod` is the mode: 2 dehumidify, 5 dry, 9 purify (`DehumidifierMode`). Another value reads as no mode. Confirmed on `U-WB05RT13` too.
 - Some dehumidifiers leave a column out in some modes (seen on `U-WB05RT13`: no `Dwet` in dehumidify, no `WdSpd` in dry). The first poll would then drop the column for good. So a dehumidifier keeps `Dmod`, `Dwet` and `WdSpd` with `DeviceState.keep()`: they stay polled and supported whatever the features, and read as unknown until the unit reports them. The detection runs before the pruning and `apply_capabilities()`, so it still sees `Dmod`.
@@ -121,6 +121,8 @@ Some dehumidifiers (seen: Toyotomi Reiko, issue 389) use the same protocol. They
 - `WdSpd` uses 0 auto, 1 low, 3 medium and 5 high.
 - `Mod` is 0 and the Gree app ignores it.
 - On a dehumidifier `feature_humidity_control` always reads as disabled, so the AC humidity control is never sent.
+- `PM2P5` is the PM2.5 level, as the Gree app shows it (`Pm25Level`): 1 excellent, 3 bad, seen on `U-WB05RT13` with clean air and with smoke. 2 is taken to be good, but nobody has seen it yet. 0 and other values read as no reading. Like `DwatFul` it is not in `POLLED_PROPS`. `_probe_prop()` asks for it once a unit is a dehumidifier, and the unit polls it from then on if it answers. An AC is never asked.
+- The unit also answers `PM2P5V`, `PM2P5Sta`, `AirQ`, `IDUAirQu`, `CO2`, `CO2Level`, `PMVComfort` and `Purify`, all with 0, also with smoke. They stay unknown.
 
 ## Discovery and network
 

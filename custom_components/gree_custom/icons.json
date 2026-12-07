@@ -59,6 +59,11 @@
         "default": "mdi:fan"
       }
     },
+    "sensor": {
+      "pm25_level": {
+        "default": "mdi:air-filter"
+      }
+    },
     "binary_sensor": {
       "water_tank_full": {
         "default": "mdi:cup-water"

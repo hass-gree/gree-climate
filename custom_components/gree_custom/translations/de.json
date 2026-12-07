@@ -289,6 +289,14 @@
             },
             "outdoor_coil_temperature": {
                 "name": "Temperatur Außenregister"
+            },
+            "pm25_level": {
+                "name": "PM2.5",
+                "state": {
+                    "excellent": "Ausgezeichnet",
+                    "good": "Gut",
+                    "bad": "Schlecht"
+                }
             }
         },
         "binary_sensor": {

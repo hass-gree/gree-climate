@@ -111,6 +111,9 @@ class GreeProp(StrEnum):
     SENSOR_INDOOR_COIL_TEMPERATURE = "InEvaTem"
     SENSOR_OUTDOOR_COIL_TEMPERATURE = "OutEvaTem"
     SENSOR_WATER_TANK_FULL = "DwatFul"
+    # PM2.5 level of a dehumidifier with an air quality sensor, see Pm25Level.
+    # 0 means no reading. Only asked on a dehumidifier, like DwatFul.
+    SENSOR_PM25_LEVEL = "PM2P5"
 
     # If set to 0 the unit will beep on every command
     BEEPER = "Buzzer_ON_OFF"
@@ -126,7 +129,13 @@ PROP_KEY_TO_ENUM = {prop.value: prop for prop in GreeProp}
 POLLED_PROPS: tuple[GreeProp, ...] = tuple(
     p
     for p in GreeProp
-    if p not in (GreeProp.BEEPER, GreeProp.BEEPER_NEW, GreeProp.SENSOR_WATER_TANK_FULL)
+    if p
+    not in (
+        GreeProp.BEEPER,
+        GreeProp.BEEPER_NEW,
+        GreeProp.SENSOR_WATER_TANK_FULL,
+        GreeProp.SENSOR_PM25_LEVEL,
+    )
 )
 
 
@@ -277,7 +286,6 @@ class OtherProps(StrEnum):
     UNKN_PctCleOnTm = "PctCleOnTm"
     UNKN_PctCleSetTm = "PctCleSetTm"
     UNKN_PctRe = "PctRe"
-    UNKN_PM2P5 = "PM2P5"
     UNKN_PM2P5Sta = "PM2P5Sta"
     UNKN_PM2P5V = "PM2P5V"
     UNKN_PMVComfort = "PMVComfort"
@@ -513,6 +521,18 @@ class DehumidifierMode(IntEnum):
     dehumidify = 2
     dry = 5
     purify = 9
+
+
+class Pm25Level(IntEnum):
+    """Enumeration of the PM2.5 levels (PM2P5), as the Gree app shows them.
+
+    Seen on a U-WB05RT13 dehumidifier: 1 with clean air, 3 with smoke. 2 is
+    taken to be Good, the level between them.
+    """
+
+    excellent = 1
+    good = 2
+    bad = 3
 
 
 @unique

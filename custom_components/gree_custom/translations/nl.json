@@ -289,6 +289,14 @@
             },
             "outdoor_coil_temperature": {
                 "name": "Temperatuur buitenunitbatterij"
+            },
+            "pm25_level": {
+                "name": "PM2.5",
+                "state": {
+                    "excellent": "Uitstekend",
+                    "good": "Goed",
+                    "bad": "Slecht"
+                }
             }
         },
         "binary_sensor": {

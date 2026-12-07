@@ -27,6 +27,7 @@ from .api import (
     HumidityControlMode,
     InfoProp,
     OperationMode,
+    Pm25Level,
     SleepMode,
     StatusResult,
     TemperatureUnits,
@@ -314,7 +315,7 @@ class GreeDevice:
         ):
             return
 
-        has_water_tank = await self._probe_water_tank()
+        has_water_tank = await self._probe_prop(GreeProp.SENSOR_WATER_TANK_FULL)
         if choice is DeviceType.DEHUMIDIFIER or has_water_tank:
             self._device_type = DeviceType.DEHUMIDIFIER
             # A dehumidifier leaves out Dwet in some modes and WdSpd in others.
@@ -325,12 +326,12 @@ class GreeDevice:
                 GreeProp.FAN_SPEED,
             ):
                 self._state.keep(prop)
+            await self._probe_prop(GreeProp.SENSOR_PM25_LEVEL)
 
         _LOGGER.debug("[%s] Device type: %s", self.unique_id, self._device_type)
 
-    async def _probe_water_tank(self) -> bool:
-        """Ask for DwatFul alone, and poll it from now on if the unit answers."""
-        prop = GreeProp.SENSOR_WATER_TANK_FULL
+    async def _probe_prop(self, prop: GreeProp) -> bool:
+        """Ask for a column alone, and poll it from now on if the unit answers."""
         try:
             result = await self._api.query_props(
                 [prop.value], 1, error_as_missing=True, max_attempts=1
@@ -1777,6 +1778,16 @@ class GreeDevice:
     def water_tank_full(self) -> bool:
         """Return True if the water tank of a dehumidifier is full."""
         return self._state.get_bool(GreeProp.SENSOR_WATER_TANK_FULL)
+
+    @property
+    def pm25_level(self) -> Pm25Level | None:
+        """Return the PM2.5 level of a dehumidifier, or None without a reading."""
+        raw_value = self._state.get(GreeProp.SENSOR_PM25_LEVEL)
+
+        if raw_value is None or raw_value not in Pm25Level:
+            return None
+
+        return Pm25Level(raw_value)
 
     @property
     def dehumidifier_mode(self) -> DehumidifierMode | None:

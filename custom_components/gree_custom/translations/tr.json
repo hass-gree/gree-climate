@@ -289,6 +289,14 @@
             },
             "outdoor_coil_temperature": {
                 "name": "Dış Ünite Serpantin Sıcaklığı"
+            },
+            "pm25_level": {
+                "name": "PM2.5",
+                "state": {
+                    "excellent": "Mükemmel",
+                    "good": "İyi",
+                    "bad": "Kötü"
+                }
             }
         },
         "binary_sensor": {

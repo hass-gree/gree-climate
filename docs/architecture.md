@@ -106,7 +106,7 @@ State lives in `DeviceState`, one per device.
 - `unknown` holds columns the device sent that we do not know. They show up in diagnostics.
 - `supports(prop)` is true only if the prop is in `raw` and in the capability list. The beeper is never in `raw`, so it only needs the capability list. A prop kept with `keep()` does not need to be in `raw` either.
 - `detects(prop)` is true if the device answered the prop at bind, whatever the capability list. The beeper is always detected.
-- `polled_properties` is the list that goes out on every poll. It only shrinks, except that `add()` puts `DwatFul` in for a dehumidifier, and `keep()` keeps `Dmod`, `Dwet` and `WdSpd` for a dehumidifier even when the first poll did not have them or no feature needs them. See [protocol.md](protocol.md#dehumidifiers).
+- `polled_properties` is the list that goes out on every poll. It only shrinks, except that `add()` puts `DwatFul` and `PM2P5` in for a dehumidifier, and `keep()` keeps `Dmod`, `Dwet` and `WdSpd` for a dehumidifier even when the first poll did not have them or no feature needs them. See [protocol.md](protocol.md#dehumidifiers).
 
 ## Detection and capabilities
 
