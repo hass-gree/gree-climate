@@ -75,6 +75,9 @@ reference counting rather than on the code saying what it means.
 
 After that the coordinator calls `fetch_device_status()` every `scan_interval` seconds (default 60).
 
+`async_setup_entry` first makes every device and transport of the entry, then binds them. In an entry without an MQTT transport, the devices of different local controllers bind at the same time, so a slow or offline unit does not hold up the binds of the others (issue 635). The sub-units of one controller share one transport and one bind, so they bind one after another. In an entry with an MQTT transport every device binds one after another, because they share one MQTT connection and the token refresh. Either way the platforms are set up after the last bind, so an offline unit still makes the whole setup wait for its own retries. The coordinators keep the order of the entry.
+
+
 Entities are only created for props the device supports. A device with few features gets few entities. That is by design.
 
 ## VRF controller device

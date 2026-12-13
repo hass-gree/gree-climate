@@ -45,6 +45,7 @@ from tests.config_flow.conftest import (
     MAC_B,
     MAC_C,
     GreeEnv,
+    add_entry,
     binds,
     registry_device,
     start_reconfigure,
@@ -55,6 +56,7 @@ from tests.conftest import RecordingHandler
 from tests.fakes.cloud import TOKEN, USER_ID
 from tests.fakes.device import FakeGreeDevice
 from tests.fakes.mqtt import connack_reason
+from tests.fakes.vrf import GATEWAY_MAC, FakeVrfGateway, sub_device_macs
 
 # A unit that only the YAML knows.
 MAC_D = "c03937d40004"
@@ -404,3 +406,57 @@ def test_which_connect_errors_are_about_the_token(rc: object, refused: bool) -> 
     """The MQTT 3.1.1 codes 4 and 5 and the MQTT 5 codes 134 and 135."""
     assert is_mqtt_auth_refusal(MqttConnectError(rc)) is refused
     assert not is_mqtt_auth_refusal(MqttError("lost connection"))
+
+
+async def test_units_on_their_own_controller_bind_at_the_same_time(
+    hass: HomeAssistant, gree: GreeEnv
+) -> None:
+    """Issue 635: the units of an entry bound one after another.
+
+    A slow or offline unit held up every unit after it. Units with their own
+    controller now bind at the same time, so the requests to a slow unit and
+    to the other unit overlap.
+    """
+    unit_a = gree.devices[MAC_A]
+    unit_b = gree.devices[MAC_B]
+    host_a = await gree.start_udp(unit_a)
+    host_b = await gree.start_udp(unit_b)
+    entry = await add_entry(hass, ["local"], [MAC_A, MAC_B], [host_a, host_b])
+
+    unit_a.reply_delay = 0.3
+    unit_b.reply_delay = 0.3
+    gree.reset_counts()
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert entry.state is ConfigEntryState.LOADED
+    assert list(entry.runtime_data) == [MAC_A, MAC_B]
+    assert binds(unit_a) == 1
+    assert binds(unit_b) == 1
+    assert min(unit_b.request_times) < max(unit_a.request_times)
+    assert min(unit_a.request_times) < max(unit_b.request_times)
+    gree.assert_only_entry_connections()
+
+
+async def test_sub_units_of_one_gateway_still_bind_once(
+    hass: HomeAssistant, gree: GreeEnv
+) -> None:
+    """The sub-units of a VRF gateway share one transport and one bind.
+
+    They bind one after another, so the second one finds the bind of the
+    first and the gateway gets one bind request.
+    """
+    gateway = FakeVrfGateway(sub_count=2)
+    gree.devices["gateway"] = gateway
+    host = await gree.start_udp(gateway)
+    sub_macs = sub_device_macs(GATEWAY_MAC, 2)
+    entry = await add_entry(hass, ["local"], sub_macs, [host])
+
+    gree.reset_counts()
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert entry.state is ConfigEntryState.LOADED
+    assert all(entry.runtime_data[mac].device.is_bound for mac in sub_macs)
+    assert binds(gateway) == 1
+    gree.assert_only_entry_connections()

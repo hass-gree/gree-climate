@@ -1,8 +1,10 @@
 """Gree climate integration init."""
 
 # Standard library imports
+import asyncio
 from collections.abc import Mapping
 import copy
+from dataclasses import dataclass
 import json
 import logging
 from typing import Any
@@ -108,6 +110,22 @@ PLATFORMS = [
 _LOGGER = logging.getLogger(__name__)
 
 
+@dataclass(frozen=True)
+class _PendingDevice:
+    """A unit of the entry that is made but not bound yet."""
+
+    mac: str
+    name: str
+    dev_config: dict[str, Any]
+    device: GreeDevice
+    preferred_local_version: EncryptionVersion | None
+    mac_controller_local: str | None
+    mac_controller_cloud: str | None
+    local_transport: GreeUdpTransport | None
+    scan_interval: int
+    check_availability: bool
+
+
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Set up the Gree component."""
 
@@ -150,7 +168,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: GreeConfigEntry) -> bool
     # The stored token is refreshed at most once per setup
     token_refreshed = False
     device_configs: dict[str, Any] = conf[CONF_DEVICES]
-    coordinators: dict[str, GreeCoordinator] = {}
+    pending: list[_PendingDevice] = []
     mqtt_transport: GreeMqttTransport | None = None
     local_transports: dict[str, GreeUdpTransport] = {}
 
@@ -235,13 +253,33 @@ async def async_setup_entry(hass: HomeAssistant, entry: GreeConfigEntry) -> bool
             None if prefer_cloud else local_transports.get(mac_controller_local)
         )
 
+        pending.append(
+            _PendingDevice(
+                mac=mac,
+                name=name,
+                dev_config=dev_config,
+                device=device,
+                preferred_local_version=preferred_local_version,
+                mac_controller_local=mac_controller_local,
+                mac_controller_cloud=mac_controller_cloud,
+                local_transport=local_transport,
+                scan_interval=scan_interval,
+                check_availability=not disable_available_check,
+            )
+        )
+
+    async def bind_unit(unit: _PendingDevice) -> GreeCoordinator | None:
+        """Bind one unit and make its coordinator. None when it is not reachable."""
+        nonlocal cloud_conf, mqtt_transport, token_refreshed
+        device = unit.device
+
         try:
             try:
                 await device.bind_with_transport(
-                    preferred_local_version=preferred_local_version,
-                    local_controller_mac=mac_controller_local,
-                    local_transport=local_transport,
-                    mqtt_controller_mac=mac_controller_cloud,
+                    preferred_local_version=unit.preferred_local_version,
+                    local_controller_mac=unit.mac_controller_local,
+                    local_transport=unit.local_transport,
+                    mqtt_controller_mac=unit.mac_controller_cloud,
                     mqtt_transport=mqtt_transport,
                 )
             except MqttConnectError as err:
@@ -256,10 +294,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: GreeConfigEntry) -> bool
 
                 # The local transport failed already, so only MQTT is retried
                 await device.bind_with_transport(
-                    preferred_local_version=preferred_local_version,
-                    local_controller_mac=mac_controller_local,
+                    preferred_local_version=unit.preferred_local_version,
+                    local_controller_mac=unit.mac_controller_local,
                     local_transport=None,
-                    mqtt_controller_mac=mac_controller_cloud,
+                    mqtt_controller_mac=unit.mac_controller_cloud,
                     mqtt_transport=mqtt_transport,
                 )
         except ConfigEntryAuthFailed:
@@ -276,27 +314,64 @@ async def async_setup_entry(hass: HomeAssistant, entry: GreeConfigEntry) -> bool
             ) from err
         except GreeConnectionError:
             if not await try_find_new_ip(hass, device, entry):
-                _LOGGER.exception("Error setting up device %s", mac)
-                create_device_connection_issue(hass, entry.entry_id, mac, name)
+                _LOGGER.exception("Error setting up device %s", unit.mac)
+                create_device_connection_issue(
+                    hass, entry.entry_id, unit.mac, unit.name
+                )
+            return None
         except Exception as err:
-            _LOGGER.exception("Error setting up device %s", mac)
-            create_device_connection_issue(hass, entry.entry_id, mac, name)
+            _LOGGER.exception("Error setting up device %s", unit.mac)
+            create_device_connection_issue(hass, entry.entry_id, unit.mac, unit.name)
             raise ConfigEntryNotReady from err
-        else:
-            delete_device_connection_issue(hass, entry.entry_id, mac)
 
-            coordinators[mac] = GreeCoordinator(
-                hass=hass,
-                config_entry=entry,
-                scan_interval=scan_interval,
-                check_availability=not disable_available_check,
-                restore_states=options.get(CONF_RESTORE_STATES, DEFAULT_RESTORE_STATES),
-                device_config=dev_config,
-                device=device,
-            )
-            await coordinators[device.mac_address].async_config_entry_first_refresh()
+        delete_device_connection_issue(hass, entry.entry_id, unit.mac)
 
-            _LOGGER.debug("Setup entry '%s': Bound to device %s", entry.entry_id, mac)
+        options = unit.dev_config[CONF_DEVICE_OPTIONS]
+        coordinator = GreeCoordinator(
+            hass=hass,
+            config_entry=entry,
+            scan_interval=unit.scan_interval,
+            check_availability=unit.check_availability,
+            restore_states=options.get(CONF_RESTORE_STATES, DEFAULT_RESTORE_STATES),
+            device_config=unit.dev_config,
+            device=device,
+        )
+        await coordinator.async_config_entry_first_refresh()
+
+        _LOGGER.debug("Setup entry '%s': Bound to device %s", entry.entry_id, unit.mac)
+        return coordinator
+
+    bound: dict[str, GreeCoordinator] = {}
+
+    async def bind_units(units: list[_PendingDevice]) -> None:
+        """Bind units one after another, for units that share a transport."""
+        for unit in units:
+            coordinator = await bind_unit(unit)
+            if coordinator is not None:
+                bound[unit.mac] = coordinator
+
+    if mqtt_transport is None:
+        # Units on their own controller bind at the same time, so a slow or
+        # offline unit does not hold up the binds of the others (issue 635).
+        # The setup still ends when the slowest unit is done. The sub-units
+        # of one controller share a transport and one bind, so they still bind
+        # one after another. With MQTT every unit shares one connection and
+        # the token refresh, so those entries keep binding one at a time.
+        groups: dict[str | None, list[_PendingDevice]] = {}
+        for unit in pending:
+            groups.setdefault(unit.mac_controller_local, []).append(unit)
+        results = await asyncio.gather(
+            *(bind_units(units) for units in groups.values()),
+            return_exceptions=True,
+        )
+        for result in results:
+            if isinstance(result, BaseException):
+                raise result
+    else:
+        await bind_units(pending)
+
+    # Keep the order of the entry, whichever unit was bound first
+    coordinators = {unit.mac: bound[unit.mac] for unit in pending if unit.mac in bound}
 
     # Clear MQTT Transport if not used
     if mqtt_transport and not any(
