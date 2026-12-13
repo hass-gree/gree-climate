@@ -179,9 +179,19 @@ class CipherV2(CipherBase):
         # decrypted = cipher.decrypt_and_verify(decoded_data, decoded_tag)
         try:
             decrypted = decryptor.update(decoded_data) + decryptor.finalize()
-            plaintext = decrypted.decode()
         except Exception as err:
             raise GreeError(f"GCM Decryption failed: {err}") from err
+
+        try:
+            plaintext = decrypted.decode()
+        except UnicodeDecodeError:
+            # GREE PROTOCOL: some V2 firmwares (seen: 3.73, protocol 2.0.0) fill
+            # "bc" in the scan reply with 0xFF bytes (issue 677). The tag check
+            # passed, so the data is authentic. "replace" and not "ignore", so a
+            # bad byte inside a number fails the JSON parse instead of changing
+            # the value.
+            _LOGGER.debug("Decrypted data (V2) is not valid UTF-8, bad bytes replaced")
+            plaintext = decrypted.decode(errors="replace")
 
         _LOGGER.debug("Decrypted data successfully (V2)")
         return _trim_json_payload(plaintext)

@@ -77,10 +77,10 @@ and says what to report.
 
 | File | Covers |
 |---|---|
-| `test_cipher.py` | V1 and V2, round trips, recorded vectors, the tag check, the JSON trim |
+| `test_cipher.py` | V1 and V2, round trips, recorded vectors, the tag check, the JSON trim, a V2 pack that is not UTF-8 |
 | `test_payloads.py` | The pack builders, `gree_extract_macs`, `redact_str`, `chunked` |
 | `test_helpers.py` | Temperature and humidity math, `TempOffsetResolver`, pack wrapping |
-| `test_transport_udp.py` | Retries, backoff, the split of a command when batching is off |
+| `test_transport_udp.py` | Retries, backoff, the split of a command when batching is off, a GCM scan reply that is not UTF-8 |
 | `test_transport_mqtt.py` | Topics, matching a response to its request, the reply check against late copies, the settle window for a reply that is the same as a recent one (the real reply wins, also against a copy from two requests back, the held one after the delay, none held after the window, no late completion after a timeout, cancel or disconnect), pushed status, a cloud bind that sends one V1 request |
 | `test_discovery_local.py` | Scan, silence, several devices, the listen window, broken replies |
 | `test_discovery_vrf.py` | A gateway with sub-devices: the three request forms, joining their lists, both reply shapes, gateways side by side |

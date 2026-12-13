@@ -21,6 +21,7 @@ import pytest
 
 from .conftest import RecordingHandler
 from .fakes.device import DEFAULT_MAC, DEFAULT_SESSION_KEY, FakeGreeDevice
+from .test_cipher import NON_UTF8_V2_CIPHERTEXT, NON_UTF8_V2_TAG
 
 
 @pytest.fixture
@@ -278,6 +279,49 @@ async def test_connect_accepts_a_scan_reply_under_gcm() -> None:
         device.close()
 
     assert device.requests[0] == {"t": "scan"}
+
+
+class NonUtf8ScanReplyDevice(FakeGreeDevice):
+    """A V2 unit whose scan reply holds 0xFF bytes in "bc" (issue 677).
+
+    Seen on firmware 3.73, protocol 2.0.0. The pack is a recorded vector,
+    because the component's cipher only encrypts text.
+    """
+
+    @override
+    def handle(self, envelope: dict[str, Any]) -> dict[str, Any] | None:
+        """Answer a scan with the recorded pack, anything else as usual."""
+        if envelope.get("t") != "scan":
+            return super().handle(envelope)
+        return {
+            "t": "pack",
+            "i": 1,
+            "uid": 0,
+            "cid": self.mac,
+            "tcid": "",
+            "pack": NON_UTF8_V2_CIPHERTEXT,
+            "tag": NON_UTF8_V2_TAG,
+        }
+
+
+async def test_connect_accepts_a_gcm_scan_reply_with_bytes_that_are_not_utf8() -> None:
+    """connect() must not fail on a scan reply that is not UTF-8 (issue 677).
+
+    Before the fix the decrypt raised GreeError("GCM Decryption failed"), so
+    connect() raised, the bind failed, and the whole config entry stayed in
+    setup_retry. connect() raises on any scan failure, so returning is the proof.
+    """
+    device = NonUtf8ScanReplyDevice(encryption_version=EncryptionVersion.V2)
+    await device.start()
+    transport = GreeUdpTransport(device.host, device.port, max_retries=1, timeout=0.5)
+
+    try:
+        await transport.connect()
+    finally:
+        await transport.disconnect()
+        device.close()
+
+    assert device.requests == [{"t": "scan"}]
 
 
 class OneReplyPerPortDevice(FakeGreeDevice):
