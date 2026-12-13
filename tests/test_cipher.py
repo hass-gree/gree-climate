@@ -21,6 +21,8 @@ from aiogree.cipher import (
 from aiogree.errors import GreeError
 import pytest
 
+from .fakes.device import NON_UTF8_V2_CIPHERTEXT, NON_UTF8_V2_TAG
+
 # A 16 character key that is not a real device key.
 KNOWN_KEY = "0123456789abcdef"
 KNOWN_PLAINTEXT = '{"t":"status","mac":"a1b2c3d4e5f6","cols":["Pow"]}'
@@ -34,13 +36,6 @@ KNOWN_V2_CIPHERTEXT = (
     "i3fKw/EEZf5wEbrPdpe/74zwHJNK7RsgvwzZc5YfskspMzOtJl2tM9qX3jhp7vCMfNQ="
 )
 KNOWN_V2_TAG = "f3NinRCUZccLJ/8FirW7nA=="
-
-# A scan reply with eight 0xFF bytes in "bc", which is not valid UTF-8. The
-# first 0xFF is at position 38, as in issue 677. Recorded once with AES-128-GCM
-# over the raw bytes, the generic GCM key, the fixed IV and the fixed additional
-# data. CipherV2.encrypt takes a str, so it cannot make this vector.
-NON_UTF8_V2_CIPHERTEXT = "JtoKliwtrZWlpNCVOSARFZVj6dJA0ET1ZFAxCLzdhOTTdG5N10OhtRdqKHNblceSwfLxUYS1LrdHoIiJc6rA07SZm06n"
-NON_UTF8_V2_TAG = "y/hmQ0ZLDnx6vSztOEftNg=="
 
 
 def test_v1_round_trip() -> None:

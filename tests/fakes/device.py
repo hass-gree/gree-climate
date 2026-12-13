@@ -32,6 +32,13 @@ DEFAULT_SESSION_KEY = "V1sT9p0aQ3zXcR7m"
 ROTATED_SESSION_KEY = "R0tAt3dK3yABCDEF"
 DEFAULT_MAC = "a1b2c3d4e5f6"
 
+# A scan reply with eight 0xFF bytes in "bc", which is not valid UTF-8. The
+# first 0xFF is at position 38, as in issue 677. Recorded once with AES-128-GCM
+# over the raw bytes, the generic GCM key, the fixed IV and the fixed additional
+# data. CipherV2.encrypt takes a str, so it cannot make this vector.
+NON_UTF8_V2_CIPHERTEXT = "JtoKliwtrZWlpNCVOSARFZVj6dJA0ET1ZFAxCLzdhOTTdG5N10OhtRdqKHNblceSwfLxUYS1LrdHoIiJc6rA07SZm06n"
+NON_UTF8_V2_TAG = "y/hmQ0ZLDnx6vSztOEftNg=="
+
 
 class FakeGreeDevice(asyncio.DatagramProtocol):
     """A Gree unit on loopback UDP, with a personality.

@@ -20,8 +20,13 @@ from aiogree.transport_udp import GreeUdpTransport
 import pytest
 
 from .conftest import RecordingHandler
-from .fakes.device import DEFAULT_MAC, DEFAULT_SESSION_KEY, FakeGreeDevice
-from .test_cipher import NON_UTF8_V2_CIPHERTEXT, NON_UTF8_V2_TAG
+from .fakes.device import (
+    DEFAULT_MAC,
+    DEFAULT_SESSION_KEY,
+    NON_UTF8_V2_CIPHERTEXT,
+    NON_UTF8_V2_TAG,
+    FakeGreeDevice,
+)
 
 
 @pytest.fixture
