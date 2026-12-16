@@ -108,11 +108,12 @@ class GreeUdpTransport(GreeBaseTransport):
         timeout: float | None = None,
         mac_device: str | None = None,
         is_reply: Callable[[str], bool] | None = None,
+        quiet: bool = False,
     ) -> str:
         """Send one request and wait for the reply, retrying up to max_attempts.
 
         The socket talks to one device only, so mac_device and is_reply are
-        ignored.
+        ignored. With quiet, a failed attempt is logged at debug level.
         """
         attempts = max_attempts or self.max_retries
         wait = timeout or self.timeout
@@ -131,7 +132,8 @@ class GreeUdpTransport(GreeBaseTransport):
 
                 except Exception as err:  # noqa: BLE001
                     last_error = err
-                    _LOGGER.warning(
+                    _LOGGER.log(
+                        logging.DEBUG if quiet else logging.WARNING,
                         "Error communicating with %s. Attempt %d/%d",
                         self.ip_addr,
                         attempt + 1,

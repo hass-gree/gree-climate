@@ -240,10 +240,13 @@ class GreeMqttTransport(GreeBaseTransport):
         timeout: float | None = None,
         mac_device: str | None = None,
         is_reply: Callable[[str], bool] | None = None,
+        quiet: bool = False,
     ) -> str:
         """Publish one MQTT request and wait for its response.
 
         MQTT sends each request once, so max_attempts is accepted for API parity only.
+        This transport logs nothing for a request without a reply, so quiet
+        changes nothing here.
         timeout overrides the transport's reply timeout for this one request.
 
         All devices of the account share this connection, and the cloud often

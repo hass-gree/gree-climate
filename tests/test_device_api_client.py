@@ -17,7 +17,13 @@ import logging
 from typing import Any, override
 
 from aiogree import device_api_client
-from aiogree.api import POLLED_PROPS, GreeProp, StatusResult, gree_try_bind
+from aiogree.api import (
+    POLLED_PROPS,
+    GreeProp,
+    StatusResult,
+    gree_get_status,
+    gree_try_bind,
+)
 from aiogree.cipher import EncryptionVersion
 from aiogree.const import (
     MIN_PACK_PROPS,
@@ -356,6 +362,68 @@ async def test_a_local_probe_waits_the_short_timeout(
 
     assert timeouts
     assert set(timeouts) == {0.2}
+
+
+def no_reply_records(gree_logs: RecordingHandler) -> list[logging.LogRecord]:
+    """Return the records of a UDP attempt that got no reply."""
+    return [
+        r for r in gree_logs.records if "Error communicating with" in r.getMessage()
+    ]
+
+
+async def test_a_silent_probe_logs_its_attempt_at_debug(
+    monkeypatch: pytest.MonkeyPatch, gree_logs: RecordingHandler
+) -> None:
+    """Issue 677: every start logged two warnings per unit for the silent probes.
+
+    A probe that gets no reply is expected on this firmware, so the failed
+    attempt is logged at DEBUG. The record is kept for debug logs.
+    """
+    monkeypatch.setattr(device_api_client, "PROBE_TIMEOUT_LOCAL", 0.2)
+    device = FakeGreeDevice(silent_above=12)
+    await device.start()
+    client, transport = await connect(device)
+
+    try:
+        await client.bind(device.mac)
+    finally:
+        await transport.disconnect()
+        device.close()
+
+    records = no_reply_records(gree_logs)
+    assert records
+    assert {r.levelno for r in records} == {logging.DEBUG}
+
+
+async def test_a_silent_status_request_still_warns(
+    monkeypatch: pytest.MonkeyPatch, gree_logs: RecordingHandler
+) -> None:
+    """Outside the probe, a request that gets no reply is a real problem."""
+    monkeypatch.setattr(device_api_client, "PROBE_TIMEOUT_LOCAL", 0.2)
+    device = FakeGreeDevice(silent_above=12)
+    await device.start()
+    client, transport = await connect(device)
+
+    try:
+        await client.bind(device.mac)
+        gree_logs.records.clear()
+        with pytest.raises(GreeConnectionError):
+            await gree_get_status(
+                client.controller_mac,
+                device.mac,
+                0,
+                [f"X{i:02d}" for i in range(20)],
+                client.cipher,
+                transport,
+                1,
+            )
+    finally:
+        await transport.disconnect()
+        device.close()
+
+    records = no_reply_records(gree_logs)
+    assert records
+    assert {r.levelno for r in records} == {logging.WARNING}
 
 
 class FakeRepeatingTransport(FakePushTransport):
@@ -796,6 +864,7 @@ class DeviceRecordingTransport(FakePushTransport):
         timeout: float | None = None,
         mac_device: str | None = None,
         is_reply: Callable[[str], bool] | None = None,
+        quiet: bool = False,
     ) -> str:
         """Record the device MAC, then answer like the plain fake."""
         self.mac_devices.append(mac_device)

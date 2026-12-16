@@ -74,6 +74,7 @@ class FakePushTransport(GreeBaseTransport):
         timeout: float | None = None,
         mac_device: str | None = None,
         is_reply: Callable[[str], bool] | None = None,
+        quiet: bool = False,
     ) -> str:
         """Hand the request to the fake device and return its reply.
 

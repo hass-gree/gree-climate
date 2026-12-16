@@ -207,6 +207,8 @@ class DeviceApiClient:
                 1,
                 None,
                 timeout,
+                # Some firmware sends no reply above its column limit (issue 677)
+                quiet=True,
             )
 
         except GreeError as err:

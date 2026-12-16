@@ -177,11 +177,13 @@ class GreeBaseTransport(ABC):
         max_attempts: int | None = None,
         timeout: float | None = None,
         mac_device: str | None = None,
+        quiet: bool = False,
     ) -> dict[str, Any]:
         """Send and receive a JSON payload.
 
         mac_device is the device the request is for. A transport that shares
-        one connection between devices uses it to match the response.
+        one connection between devices uses it to match the response. quiet
+        is passed on to request.
         """
 
         requests: list[dict[str, Any]]
@@ -221,6 +223,7 @@ class GreeBaseTransport(ABC):
                 timeout,
                 mac_device=mac_device,
                 is_reply=is_reply,
+                quiet=quiet,
             )
 
             response = json.loads(raw_response)
@@ -262,6 +265,7 @@ class GreeBaseTransport(ABC):
         timeout: float | None = None,
         mac_device: str | None = None,
         is_reply: Callable[[str], bool] | None = None,
+        quiet: bool = False,
     ) -> str:
         """Send raw bytes and return the response.
 
@@ -270,6 +274,9 @@ class GreeBaseTransport(ABC):
         request is for, None for the controller itself. is_reply tells whether
         a raw response belongs to this request. A transport that can receive
         a reply meant for another request uses both; the others ignore them.
+        quiet logs a failed attempt at debug level instead of as a warning,
+        for a request that may go unanswered by design, such as a column
+        probe.
         """
 
     #
