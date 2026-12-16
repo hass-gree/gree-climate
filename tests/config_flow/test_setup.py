@@ -9,10 +9,12 @@ See `conftest.py` for what is real and what is faked.
 
 import copy
 import logging
+from typing import Any
 
 from aiomqtt.exceptions import MqttConnectError, MqttError
 import pytest
 
+from custom_components.gree_custom.aiogree.transport_udp import GreeUdpTransport
 from custom_components.gree_custom.config_schema import CONFIG_SCHEMA
 from custom_components.gree_custom.const import (
     CONF_CLOUD,
@@ -26,6 +28,7 @@ from custom_components.gree_custom.const import (
     CONFENTRY_ID_LOCAL_ONLY,
     DOMAIN,
 )
+from custom_components.gree_custom.coordinator import GreeCoordinator
 from custom_components.gree_custom.helpers import is_mqtt_auth_refusal
 from homeassistant.config_entries import (
     SOURCE_IMPORT,
@@ -37,6 +40,7 @@ from homeassistant.config_entries import (
 from homeassistant.const import CONF_DISCOVERY, CONF_HOST, CONF_NAME, CONF_PORT
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.setup import async_setup_component
 from tests.config_flow.conftest import (
     CLOUD_LOGIN,
@@ -460,3 +464,87 @@ async def test_sub_units_of_one_gateway_still_bind_once(
     assert all(entry.runtime_data[mac].device.is_bound for mac in sub_macs)
     assert binds(gateway) == 1
     gree.assert_only_entry_connections()
+
+
+async def test_a_failed_parallel_bind_leaves_no_unit_on_a_transport(
+    hass: HomeAssistant, gree: GreeEnv, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Issue 686 with the parallel bind of issue 635.
+
+    B fails after its bind while A binds at the same time. B takes itself off
+    its transport, and Home Assistant shuts down the coordinator of A, so no
+    transport of the failed setup still holds a unit.
+    """
+    transports: list[GreeUdpTransport] = []
+    real_init = GreeUdpTransport.__init__
+
+    def recording_init(self: GreeUdpTransport, *args: Any, **kwargs: Any) -> None:
+        real_init(self, *args, **kwargs)
+        transports.append(self)
+
+    monkeypatch.setattr(GreeUdpTransport, "__init__", recording_init)
+    unit_a = gree.devices[MAC_A]
+    unit_b = gree.devices[MAC_B]
+    host_a = await gree.start_udp(unit_a)
+    host_b = await gree.start_udp(unit_b)
+    entry = await add_entry(hass, ["local"], [MAC_A, MAC_B], [host_a, host_b])
+
+    # Every status read of B comes back empty, so its bind stops on GreeProtocolError
+    unit_b.max_columns = 0
+    # Only the transports of the failed setup count, not those of the config flow
+    transports.clear()
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert entry.state is ConfigEntryState.SETUP_RETRY
+    assert len(transports) == 2
+    assert all(not t.connections for t in transports)
+    assert not gree.open_udp()
+
+
+async def test_a_failed_bind_closes_the_mqtt_transport(
+    hass: HomeAssistant, gree: GreeEnv, cloud_entry: ConfigEntry
+) -> None:
+    """B connects over MQTT but its bind fails, so setup retries later.
+
+    Regression for issue 686: no device was bound to the MQTT transport, so
+    no coordinator closed it, and the client stayed connected next to the one
+    of the next try.
+    """
+    # Every status read comes back empty, so the bind stops on GreeProtocolError
+    gree.devices[MAC_B].max_columns = 0
+    await hass.config_entries.async_reload(cloud_entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert cloud_entry.state is ConfigEntryState.SETUP_RETRY
+    assert not gree.open_mqtt()
+    assert not gree.open_udp()
+
+
+async def test_a_failed_first_refresh_closes_the_mqtt_transport(
+    hass: HomeAssistant,
+    gree: GreeEnv,
+    cloud_entry: ConfigEntry,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """B binds over MQTT, then its first refresh fails, so setup retries later.
+
+    Regression for issue 686: the coordinator of B unbinds B, but that only
+    unsubscribes. The MQTT client stayed connected.
+    """
+    real_first_refresh = GreeCoordinator.async_config_entry_first_refresh
+
+    async def failing_first_refresh(self: GreeCoordinator) -> None:
+        if self.device.mac_address == MAC_B:
+            raise ConfigEntryNotReady("first refresh failed")
+        await real_first_refresh(self)
+
+    monkeypatch.setattr(
+        GreeCoordinator, "async_config_entry_first_refresh", failing_first_refresh
+    )
+    await hass.config_entries.async_reload(cloud_entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert cloud_entry.state is ConfigEntryState.SETUP_RETRY
+    assert not gree.open_mqtt()
+    assert not gree.open_udp()

@@ -215,6 +215,30 @@ async def test_a_unit_that_answers_an_empty_status_is_not_pruned(
     )
 
 
+async def test_a_failed_first_status_takes_the_device_off_the_transport(
+    unit: FakeGreeDevice,
+) -> None:
+    """The bind worked, but the first status read failed.
+
+    Regression for issue 686: the device stayed on the transport, so the
+    transport kept a connection that nothing used and never closed it.
+    """
+    unit.max_columns = 0
+    transport = GreeUdpTransport(unit.host, unit.port, max_retries=1, timeout=0.3)
+    device = GreeDevice(name="Study", mac_addr=unit.mac)
+
+    try:
+        with pytest.raises(GreeProtocolError, match="returned no status values"):
+            await device.bind_with_transport(
+                local_controller_mac=unit.mac, local_transport=transport
+            )
+
+        assert not device.is_bound
+        assert not transport.connections
+    finally:
+        await transport.disconnect()
+
+
 async def test_a_property_the_unit_does_not_answer_is_dropped(
     unit: FakeGreeDevice,
 ) -> None:

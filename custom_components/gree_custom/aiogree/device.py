@@ -264,15 +264,34 @@ class GreeDevice:
                 )
             else:
                 self._api.add_status_listener(self._device_pushed_status)
-
-                # Fetch initial information after sucessful bind
-                await self.fetch_device_info()
-                self._detect_device_type()
-                await self._fetch_bind_status()
-                self._remove_unsupported_props()
+                await self._set_up_after_bind(transport)
                 return
 
         raise error
+
+    async def _set_up_after_bind(self, transport: GreeBaseTransport) -> None:
+        """Read the device info and the first status after a successful bind.
+
+        When a step fails, the device is taken off the transport again before
+        the error is raised. The transport holds the device since the bind, so
+        without that it never closes its connection (issue 686). The error of
+        the step is the one to raise, so an error of the unbind is only logged.
+        """
+        try:
+            await self.fetch_device_info()
+            self._detect_device_type()
+            await self._fetch_bind_status()
+            self._remove_unsupported_props()
+        except Exception:
+            try:
+                await self._api.unbind()
+            except Exception:
+                _LOGGER.exception(
+                    "[%s] Failed unbinding via %s after a failed setup",
+                    self.unique_id,
+                    transport,
+                )
+            raise
 
     def _device_pushed_status(self, status: dict[str, str]) -> None:
         _LOGGER.debug("[%s] Got data pushed from the device", self.unique_id)

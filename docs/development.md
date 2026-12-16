@@ -88,8 +88,8 @@ and says what to report.
 | `test_cloud_api.py` | Login, homes, devices, duplicates, firmware info |
 | `test_device_state.py` | Reads, pending values, held values and their TTL, what counts as supported, pruning |
 | `test_device_api_client.py` | Bind and its log levels, the column probe, diagnostic sweeps and the canary, listeners, one bind shared by the sub-units of a controller |
-| `test_device.py` | The poll cycle, the second status read at bind over the cloud, a copy of an empty info sweep reply at bind (replay of a 5.0.9 log), a V2 info reply that is not UTF-8, a failed command and the Quiet fallback, and the rules between features |
-| `config_flow/test_setup.py` | The user flow with cloud and LAN, closing it after the login, the YAML import and why it refuses reconfigure, reauth after the broker refuses the token |
+| `test_device.py` | The poll cycle, the second status read at bind over the cloud, a copy of an empty info sweep reply at bind (replay of a 5.0.9 log), a V2 info reply that is not UTF-8, a failed first status that takes the device off the transport, a failed command and the Quiet fallback, and the rules between features |
+| `config_flow/test_setup.py` | The user flow with cloud and LAN, closing it after the login, the YAML import and why it refuses reconfigure, reauth after the broker refuses the token, a failed bind or first refresh that leaves no MQTT client connected, a failed bind next to a parallel one that leaves no unit on a transport |
 | `config_flow/test_reconfigure.py` | The reconfigure menu: finish at once, rediscover with and without new units, edit with and without a new bind, remove, a local-only entry, a VRF host change, closing the flow after a login |
 | `config_flow/test_registry_lookup.py` | `get_device_by_identifier` finds only the device of its own config entry |
 | `config_flow/test_compressor.py` | Compressor entities with and without compressor data and with and without the feature Compressor Running, disabled by default and in the Diagnostic category, the outdoor sensor of a new and an existing device, `hvac_action`, the repair issue `compressor_frequency_zero` |
