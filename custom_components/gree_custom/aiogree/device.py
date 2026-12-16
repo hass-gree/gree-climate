@@ -579,39 +579,9 @@ class GreeDevice:
         # that the unit has no frequency. Some units answer 0 at all times
         # (issue 615). So the user turns the frequency on as a feature, and
         # compressor_running only trusts a 0 after a value above 0.
-        #
-        # Cumulative energy. ElcEn is kept only when it is not 0: it says that
-        # the unit has an energy meter. With it, ElcAll is kept at 0 too,
-        # because a new unit starts at 0. Without it, an ElcAll of 0 is
-        # dropped: a unit without a meter can answer 0 for the column, like
-        # the telemetry above.
-        # Some units answer ElcEn=1 in status polls while sending ElcAll only in
-        # unsolicited MQTT status pushes (seen on firmware 2.07, protocol 3.2.M).
-        # So with ElcEn=1 a pushed ElcAll is accepted even when the status
-        # poll of the bind left ElcAll out, but only over a transport that
-        # delivers pushes. Over UDP no ElcAll would ever arrive, so ElcEn is
-        # dropped too and the unit gets no energy sensor.
-        self._state.invalidate_missing_property_group([GreeProp.SENSOR_ENERGY_ENABLED])
-        if not self._state.detects(GreeProp.SENSOR_ENERGY_ENABLED):
-            self._state.invalidate_missing_property_group(
-                [GreeProp.SENSOR_ENERGY_TOTAL]
-            )
-        elif not self._state.detects(GreeProp.SENSOR_ENERGY_TOTAL):
-            if self.transport is not None and self.transport.pushes_status:
-                self._state.accept_pushed(GreeProp.SENSOR_ENERGY_TOTAL)
-            else:
-                self._state.remove(GreeProp.SENSOR_ENERGY_ENABLED)
 
-        # The ducted unit of a zone controller answers StTem and StFahFlg too,
-        # always with 0, the same as a zone set to 16 degrees Celsius. It has
-        # no target temperature of its own, each zone has one.
-        if self._device_type is DeviceType.ZONE_CONTROLLER:
-            for prop in (
-                GreeProp.TARGET_TEMPERATURE_2,
-                GreeProp.TARGET_TEMPERATURE_BIT_2,
-            ):
-                if prop in self._state.polled_properties:
-                    self._state.remove(prop)
+        self._detect_energy_props()
+        self._drop_zone_controller_targets()
 
         # 0 is a valid value in these groups: StTem 0 is 16 degrees Celsius,
         # the bits are 0 or 1, and unit 0 is Celsius. So only a column that
@@ -644,6 +614,43 @@ class GreeDevice:
         # answer a command that holds certain columns (issue 633), so a column
         # that no configured feature needs is neither polled nor written.
         self._state.apply_capabilities()
+
+    def _detect_energy_props(self) -> None:
+        """Keep or drop the cumulative energy columns after the bind poll."""
+        # Cumulative energy. ElcEn is kept only when it is not 0: it says that
+        # the unit has an energy meter. With it, ElcAll is kept at 0 too,
+        # because a new unit starts at 0. Without it, an ElcAll of 0 is
+        # dropped: a unit without a meter can answer 0 for the column, like
+        # the compressor telemetry in _remove_unsupported_props.
+        # Some units answer ElcEn=1 in status polls while sending ElcAll only in
+        # unsolicited MQTT status pushes (seen on firmware 2.07, protocol 3.2.M).
+        # So with ElcEn=1 a pushed ElcAll is accepted even when the status
+        # poll of the bind left ElcAll out, but only over a transport that
+        # delivers pushes. Over UDP no ElcAll would ever arrive, so ElcEn is
+        # dropped too and the unit gets no energy sensor.
+        self._state.invalidate_missing_property_group([GreeProp.SENSOR_ENERGY_ENABLED])
+        if not self._state.detects(GreeProp.SENSOR_ENERGY_ENABLED):
+            self._state.invalidate_missing_property_group(
+                [GreeProp.SENSOR_ENERGY_TOTAL]
+            )
+        elif not self._state.detects(GreeProp.SENSOR_ENERGY_TOTAL):
+            if self.transport is not None and self.transport.pushes_status:
+                self._state.accept_pushed(GreeProp.SENSOR_ENERGY_TOTAL)
+            else:
+                self._state.remove(GreeProp.SENSOR_ENERGY_ENABLED)
+
+    def _drop_zone_controller_targets(self) -> None:
+        """Drop the target temperature columns a zone controller answers with 0."""
+        # The ducted unit of a zone controller answers StTem and StFahFlg too,
+        # always with 0, the same as a zone set to 16 degrees Celsius. It has
+        # no target temperature of its own, each zone has one.
+        if self._device_type is DeviceType.ZONE_CONTROLLER:
+            for prop in (
+                GreeProp.TARGET_TEMPERATURE_2,
+                GreeProp.TARGET_TEMPERATURE_BIT_2,
+            ):
+                if prop in self._state.polled_properties:
+                    self._state.remove(prop)
 
     def gather_diagnostics(self) -> dict[str, Any]:
         """Return diagnostic info for the device."""
