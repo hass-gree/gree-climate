@@ -36,5 +36,14 @@
         "!include_dir_merge_list scalar",
         "!include_dir_merge_named scalar",
         "!secret scalar"
-    ]
+    ],
+    "files.watcherExclude": {
+        ".ha-core/*": true,
+        ".mypy_cache/*": true,
+        ".pytest_cache/*": true,
+        ".ruff_cache/*": true,
+        ".uv-cache/*": true,
+        ".venv/*": true,
+        "config/*": true
+    }
 }
