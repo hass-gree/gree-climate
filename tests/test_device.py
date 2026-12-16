@@ -1630,6 +1630,40 @@ async def test_a_unit_that_only_answers_quiet_1_gets_quiet_1(
     assert commands[0][quiet] == 1
 
 
+async def test_a_command_sent_during_the_quiet_fallback_waits_for_it(
+    unit: FakeGreeDevice, bound: GreeDevice
+) -> None:
+    """A second push waits until the first one ends, so Quiet 2 is not copied.
+
+    Seen on the unit of issue 633 (PR 664): a temperature set 5 s after the
+    first quiet took Quiet 2 from pending, got no fallback and was lost.
+    """
+    quiet = GreeProp.FEAT_QUIET_MODE.value
+    unit.silent_cmd_values = {quiet: {2}}
+    unit.reset_record()
+
+    bound.set_feature_quiet(True)
+    first = asyncio.create_task(bound.push_device_status())
+    for _ in range(100):
+        if command_values(unit):
+            break
+        await asyncio.sleep(0.01)
+    assert command_values(unit), "the first command never reached the unit"
+
+    bound.set_target_temperature(17)
+    second = asyncio.create_task(bound.push_device_status())
+    await asyncio.gather(first, second)
+
+    commands = command_values(unit)
+    assert [command.get(quiet) for command in commands[:2]] == [2, 1]
+    assert len(commands) == 3
+    assert commands[2][GreeProp.TARGET_TEMPERATURE_1.value] == 17
+    assert commands[2].get(quiet) != 2
+    assert unit.values[GreeProp.TARGET_TEMPERATURE_1.value] == 17
+    assert unit.values[quiet] == 1
+    assert bound.gather_diagnostics()["state_pending"] == {}
+
+
 async def test_quiet_1_without_an_answer_learns_nothing(
     unit: FakeGreeDevice, bound: GreeDevice
 ) -> None:

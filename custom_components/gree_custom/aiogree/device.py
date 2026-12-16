@@ -1,5 +1,6 @@
 """Contains the API to interface with the Gree device."""
 
+import asyncio
 from collections.abc import Mapping
 import logging
 import math
@@ -153,6 +154,11 @@ class GreeDevice:
 
         # The values of the last push that failed, for requeue_failed_values.
         self._failed_values: dict[GreeProp, int] = {}
+
+        # One push at a time. A push copies pending when it starts, so a
+        # second push while the first waits would send the same values again,
+        # without the Quiet fallback (PR 664).
+        self._push_lock = asyncio.Lock()
 
         self._firmware_version: str | None = None
         self._firmware_code: str | None = None
@@ -475,7 +481,16 @@ class GreeDevice:
         self._process_new_state(result.prop_values)
 
     async def push_device_status(self) -> None:
-        """Send the new local device state to the device and updates local state if successfull."""
+        """Send the new local device state to the device and updates local state if successfull.
+
+        A push that starts while another one runs waits for it, and then
+        sends only what is still pending.
+        """
+        async with self._push_lock:
+            await self._push_device_status()
+
+    async def _push_device_status(self) -> None:
+        """Send the pending values in one command, see push_device_status."""
 
         _LOGGER.debug(
             "[%s:%s] Trying to set status",

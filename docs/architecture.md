@@ -103,6 +103,7 @@ State lives in `DeviceState`, one per device.
 - `held` is what was sent in the last commands to a VRF sub-unit and is not confirmed by the gateway yet. A hold ends when the device reports the sent value, or after 8 s. See [protocol.md](protocol.md#stale-state-after-a-command).
 - `push_device_status()` sends the pending values in one command, moves them to `held`, and then refreshes `raw`.
 - When the command fails, `push_device_status()` drops the sent values from `pending` and raises. The entities then show what the unit reports, and the failed values do not ride along in the next command (issue 633). A value set while the command was on its way is newer, so it stays (`DeviceState.drop_pending()`).
+- One push runs at a time for each device. A push that starts while another one waits on the unit waits for it, and then sends only what is still pending. Without that, the second push copied the values of the first one, for example Quiet 2 during the Quiet fallback, and failed with them (PR 664).
 - `info` holds the `InfoProp` values as strings.
 - `unknown` holds columns the device sent that we do not know. They show up in diagnostics.
 - `supports(prop)` is true only if the prop is in `raw` and in the capability list. The beeper is never in `raw`, so it only needs the capability list.

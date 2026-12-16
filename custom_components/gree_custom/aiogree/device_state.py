@@ -104,7 +104,9 @@ class DeviceState:
         """Set the pending state value of a property."""
         if self.supports(prop):
             _LOGGER.debug("[%s] Setting property %s: %d", self._device_id, prop, value)
-            self._pending[prop] = value
+            # A plain int, so an enum such as FanSpeed does not show in the
+            # Set Pack log as <FanSpeed.auto: 0>.
+            self._pending[prop] = int(value)
         else:
             _LOGGER.error(
                 "[%s] Property %s is unsupported on this device", self._device_id, prop

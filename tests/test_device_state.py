@@ -14,7 +14,7 @@ The hold tests use a fake clock, so no test waits for the real time to pass.
 # A test takes a fixture as an argument with the same name. That is the
 # pytest pattern, not shadowing.
 
-from aiogree.api import GreeProp, InfoProp
+from aiogree.api import FanSpeed, GreeProp, InfoProp
 from aiogree.const import HELD_VALUE_TTL
 from aiogree.device_state import DeviceState
 import pytest
@@ -177,6 +177,15 @@ def test_update_and_clear_pending(state: DeviceState) -> None:
 
     assert not state.has_pending_updates
     assert state.pending == {}
+
+
+def test_an_enum_value_is_pending_as_a_plain_int(state: DeviceState) -> None:
+    """The Set Pack log then shows 0, not <FanSpeed.auto: 0> (PR 664)."""
+    seed(state, {GreeProp.FAN_SPEED: 3})
+    state.set(GreeProp.FAN_SPEED, FanSpeed.auto)
+
+    assert type(state.pending[GreeProp.FAN_SPEED]) is int
+    assert repr(dict(state.pending)) == repr({GreeProp.FAN_SPEED: 0})
 
 
 def test_dropping_the_sent_values_keeps_a_newer_one(state: DeviceState) -> None:
