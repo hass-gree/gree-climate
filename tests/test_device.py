@@ -12,8 +12,10 @@ is bound.
 # A test takes a fixture as an argument with the same name. That is the
 # pytest pattern, not shadowing.
 
+import base64
 from collections.abc import AsyncIterator
-from typing import Any
+import json
+from typing import Any, override
 
 from aiogree import device_api_client, transport_mqtt
 from aiogree.api import (
@@ -29,6 +31,7 @@ from aiogree.api import (
     TemperatureUnits,
     VerticalSwingMode,
 )
+from aiogree.cipher import GCM_ADD, CipherBase, CipherV2, EncryptionVersion
 from aiogree.cloud_api import CLOUD_SERVERS, GreeRegion
 from aiogree.device import GreeDevice
 from aiogree.errors import (
@@ -281,6 +284,71 @@ async def test_an_info_reply_with_a_value_missing_still_binds(
         assert info_requests[1:] == [[InfoProp.HID.value]]
     finally:
         await transport.disconnect()
+
+
+BC_PLACEHOLDER = "<bc: sixteen 0xFF bytes>"
+
+
+class NonUtf8InfoReplyDevice(FakeGreeDevice):
+    """A V2 unit whose device-info reply holds 16 0xFF bytes in "bc" (issue 677).
+
+    Seen on firmware 3.73, protocol 2.0.0, next to the same bytes in the scan
+    reply. The component's cipher only encrypts text, so this fake encrypts
+    the raw bytes itself.
+    """
+
+    @override
+    def _wrap(self, pack: dict[str, Any], cipher: CipherBase) -> dict[str, Any]:
+        """Encrypt a pack that holds the placeholder with 0xFF bytes in its place."""
+        text = json.dumps(pack)
+        if BC_PLACEHOLDER not in text or not isinstance(cipher, CipherV2):
+            return super()._wrap(pack, cipher)
+
+        raw = text.encode().replace(BC_PLACEHOLDER.encode(), b"\xff" * 16)
+        encryptor = cipher._create_cipher().encryptor()  # noqa: SLF001
+        encryptor.authenticate_additional_data(GCM_ADD)
+        encrypted = encryptor.update(raw) + encryptor.finalize()
+        envelope = super()._wrap(pack, cipher)
+        envelope["pack"] = base64.b64encode(encrypted).decode()
+        envelope["tag"] = base64.b64encode(encryptor.tag).decode()
+        return envelope
+
+
+async def test_an_info_reply_with_bytes_that_are_not_utf8_still_binds(
+    gree_logs: RecordingHandler,
+) -> None:
+    """The device-info reply of a V2 unit can hold 0xFF bytes in "bc" (issue 677).
+
+    The bad bytes become U+FFFD, the other info columns keep their values, and
+    the device does not fall back to asking one column at a time.
+    """
+    unit = NonUtf8InfoReplyDevice(encryption_version=EncryptionVersion.V2)
+    unit.values.update(LIVE_VALUES)
+    unit.values[InfoProp.BC.value] = BC_PLACEHOLDER
+    await unit.start()
+    try:
+        device, transport = await bind(unit)
+        try:
+            assert device.is_bound
+            assert device._state.info[InfoProp.BC] == "\ufffd" * 16  # noqa: SLF001
+            assert device.firmware_version == "3.75 (Protocol: 1.2.1)"
+
+            info_requests = [
+                pack["cols"]
+                for pack in unit.packs
+                if pack.get("t") == "status" and InfoProp.HID.value in pack["cols"]
+            ]
+            assert len(info_requests) == 1
+            replaced = [
+                record
+                for record in gree_logs.records
+                if "is not valid UTF-8" in record.getMessage()
+            ]
+            assert len(replaced) == 1
+        finally:
+            await transport.disconnect()
+    finally:
+        unit.close()
 
 
 async def test_only_the_sensor_that_reports_is_kept(unit: FakeGreeDevice) -> None:

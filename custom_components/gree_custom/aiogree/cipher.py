@@ -186,10 +186,10 @@ class CipherV2(CipherBase):
             plaintext = decrypted.decode()
         except UnicodeDecodeError:
             # GREE PROTOCOL: some V2 firmwares (seen: 3.73, protocol 2.0.0) fill
-            # "bc" in the scan reply with 0xFF bytes (issue 677). The tag check
-            # passed, so the data is authentic. "replace" and not "ignore", so a
-            # bad byte inside a number fails the JSON parse instead of changing
-            # the value.
+            # "bc" with 0xFF bytes, in the scan reply and in the device-info
+            # status reply (issue 677). The tag check passed, so the data is
+            # authentic. "replace" and not "ignore", so a bad byte inside a
+            # number fails the JSON parse instead of changing the value.
             _LOGGER.debug("Decrypted data (V2) is not valid UTF-8, bad bytes replaced")
             plaintext = decrypted.decode(errors="replace")
 
