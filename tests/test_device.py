@@ -652,14 +652,14 @@ async def test_compressor_temperatures_that_answer_zero_are_dropped(
 
     A temperature of 0 is not a value. The frequency is 0 while the compressor
     rests, so the column is kept, and the user decides with the feature
-    Compressor Running. A 0 that was never above 0 is not "stopped".
+    Compressor Running. A 0 means "stopped" (issue 687).
     """
     for prop in COMPRESSOR_PROPS:
         if prop is GreeProp.SENSOR_COMPRESSOR_FREQUENCY:
             assert bound.supports_property(prop)
         else:
             assert not bound.supports_property(prop)
-    assert bound.compressor_running is None
+    assert bound.compressor_running is False
 
 
 async def test_a_running_compressor_is_reported(unit: FakeGreeDevice) -> None:
@@ -686,9 +686,9 @@ async def test_a_stopped_compressor_at_bind_keeps_its_frequency(
     """The frequency is 0 while the compressor rests, which is not "missing".
 
     The unit reports a compressor temperature, so it has telemetry. Its
-    frequency is kept. A 0 is only trusted after the frequency was above 0
-    once (issue 615), so the compressor is unknown at bind, running once it
-    starts, and stopped when it rests again.
+    frequency is kept. A 0 means stopped at once (issue 687), so the
+    compressor is stopped at bind, running once it starts, and stopped when
+    it rests again.
     """
     unit.values.update(
         {
@@ -702,7 +702,7 @@ async def test_a_stopped_compressor_at_bind_keeps_its_frequency(
         assert device.has_compressor_data
         assert device.compressor_frequency == 0
         assert not device.compressor_frequency_seen
-        assert device.compressor_running is None
+        assert device.compressor_running is False
         assert device.supports_property(GreeProp.SENSOR_COMPRESSOR_TEMPERATURE)
         assert not device.supports_property(GreeProp.SENSOR_INDOOR_COIL_TEMPERATURE)
 
@@ -718,15 +718,16 @@ async def test_a_stopped_compressor_at_bind_keeps_its_frequency(
         await transport.disconnect()
 
 
-async def test_a_frequency_that_stays_zero_is_not_trusted(
+async def test_a_frequency_that_stays_zero_reads_as_stopped(
     unit: FakeGreeDevice,
 ) -> None:
     """Issue 615: some units answer CompressorFqy with 0, also while they heat.
 
     The unit is on in Heat (Pow 1, Mod 4) and its compressor temperature rises,
-    but the frequency stays 0. A 0 that was never above 0 does not prove that
-    the compressor rests, so the compressor is unknown and the action follows
-    the mode. The frequency sensor still shows the 0 that the unit reports.
+    but the frequency stays 0. The device trusts the 0 (issue 687), because
+    the user chose the feature Compressor Running. The flag
+    compressor_frequency_seen stays False, so the coordinator can still raise
+    its repair issue.
     """
     unit.values.update(
         {
@@ -741,7 +742,7 @@ async def test_a_frequency_that_stays_zero_is_not_trusted(
     try:
         assert device.has_compressor_data
         assert device.compressor_frequency == 0
-        assert device.compressor_running is None
+        assert device.compressor_running is False
 
         for raw_c in (60, 74):
             unit.values[GreeProp.SENSOR_COMPRESSOR_TEMPERATURE.value] = raw_c
@@ -749,7 +750,7 @@ async def test_a_frequency_that_stays_zero_is_not_trusted(
             assert device.compressor_temperature_c == raw_c - 40
             assert device.compressor_frequency == 0
             assert not device.compressor_frequency_seen
-            assert device.compressor_running is None
+            assert device.compressor_running is False
     finally:
         await transport.disconnect()
 
@@ -760,8 +761,7 @@ async def test_a_zero_frequency_without_a_temperature_is_kept(
     """An answered frequency column is kept, with or without a temperature.
 
     Whether the unit really reports it is the choice of the user, with the
-    feature Compressor Running. Until the frequency was above 0, the
-    compressor is unknown.
+    feature Compressor Running. A 0 means the compressor is stopped.
     """
     unit.values[GreeProp.SENSOR_COMPRESSOR_FREQUENCY.value] = 0
     device, transport = await bind(unit)
@@ -769,7 +769,7 @@ async def test_a_zero_frequency_without_a_temperature_is_kept(
     try:
         assert device.has_compressor_data
         assert not device.supports_property(GreeProp.SENSOR_COMPRESSOR_TEMPERATURE)
-        assert device.compressor_running is None
+        assert device.compressor_running is False
     finally:
         await transport.disconnect()
 
@@ -802,8 +802,8 @@ async def test_the_indoor_coil_is_not_the_room_temperature(
 ) -> None:
     """InEvaTem is the coil. The room temperature still comes from TemSen.
 
-    The fake answers the frequency with 0, which was never above 0, so the
-    compressor is unknown and the action follows the mode.
+    The fake answers the frequency with 0, so the compressor is stopped
+    (issue 687).
     """
     unit.values[GreeProp.SENSOR_INDOOR_COIL_TEMPERATURE.value] = 48
     device, transport = await bind(unit)
@@ -811,7 +811,7 @@ async def test_the_indoor_coil_is_not_the_room_temperature(
     try:
         assert device.indoors_temperature_c == 21
         assert device.indoor_coil_temperature_c == 8
-        assert device.compressor_running is None
+        assert device.compressor_running is False
     finally:
         await transport.disconnect()
 
