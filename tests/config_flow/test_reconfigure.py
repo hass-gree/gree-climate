@@ -24,8 +24,10 @@ from custom_components.gree_custom.const import (
     CONF_DEVICES,
     CONF_ENCRYPTION_VERSION,
     CONF_EXTRA_SCAN_HOSTS,
+    CONF_MAC_CONTROLLER_CLOUD,
     CONF_MAC_CONTROLLER_LOCAL,
     CONF_PREFER_CLOUD,
+    CONF_UID,
     CONFENTRY_ID_LOCAL_ONLY,
     DOMAIN,
 )
@@ -228,6 +230,70 @@ async def test_rediscover_runs_the_forms_of_every_picked_unit(
     assert isinstance(coordinator_transport(cloud_entry, MAC_C), GreeMqttTransport)
 
     assert gree.logins == 1
+    gree.assert_only_entry_connections()
+
+
+async def test_rediscover_fills_in_the_uid_of_a_migrated_device(
+    hass: HomeAssistant, gree: GreeEnv, cloud_entry: ConfigEntry
+) -> None:
+    """Rediscover gives a device moved in before the fix its account uid back.
+
+    The stored 0 and the empty cloud controller MAC put the device through the
+    form, which starts with the account uid and the found MAC.
+    """
+    data = copy.deepcopy(dict(cloud_entry.data))
+    conn_a = data[CONF_DEVICES][MAC_A][CONF_DEVICE_CONNECTION]
+    conn_a[CONF_UID] = 0
+    conn_a[CONF_DEVICE_CONNECTION_CLOUD][CONF_MAC_CONTROLLER_CLOUD] = ""
+    hass.config_entries.async_update_entry(cloud_entry, data=data)
+
+    result = await start_reconfigure(hass, cloud_entry)
+    result = await choose(hass, result, "rediscover")
+    result = await submit(hass, result, include_local=False)
+    result = await submit(hass, result)
+    assert result["step_id"] == "device_picker"
+    assert MAC_A in picker_options(result)
+
+    result = await submit(hass, result, **{CONF_DEVICES: [MAC_A]})
+    assert result["step_id"] == "connection_options"
+    shown = form_input(result)
+    assert shown[CONF_UID] == USER_ID
+    assert shown[CONF_DEVICE_CONNECTION_CLOUD][CONF_MAC_CONTROLLER_CLOUD] == MAC_A
+
+    result = await submit_device_forms(hass, result, [MAC_A])
+    result = await choose(hass, result, "finish")
+    assert result["reason"] == "reconfigure_successful"
+    await hass.async_block_till_done()
+
+    stored_a = connection(cloud_entry, MAC_A)
+    assert stored_a[CONF_UID] == USER_ID
+    assert stored_a[CONF_DEVICE_CONNECTION_CLOUD][CONF_MAC_CONTROLLER_CLOUD] == MAC_A
+    gree.assert_only_entry_connections()
+
+
+async def test_rediscover_refreshes_the_uid_of_a_configured_device(
+    hass: HomeAssistant, gree: GreeEnv, cloud_entry: ConfigEntry
+) -> None:
+    """A device the picker leaves out still gets the account uid back."""
+    data = copy.deepcopy(dict(cloud_entry.data))
+    data[CONF_DEVICES][MAC_A][CONF_DEVICE_CONNECTION][CONF_UID] = 0
+    hass.config_entries.async_update_entry(cloud_entry, data=data)
+    # C left the account, so nothing is new and only configured devices refresh.
+    gree.cloud.devices_per_home[1] = [
+        d for d in gree.cloud.devices_per_home[1] if d["mac"] != MAC_C
+    ]
+
+    result = await start_reconfigure(hass, cloud_entry)
+    result = await choose(hass, result, "rediscover")
+    result = await submit(hass, result, include_local=False)
+    result = await submit(hass, result)
+    assert result["step_id"] == "no_new_devices"
+    result = await submit(hass, result)
+    result = await choose(hass, result, "finish")
+    assert result["reason"] == "reconfigure_successful"
+    await hass.async_block_till_done()
+
+    assert connection(cloud_entry, MAC_A)[CONF_UID] == USER_ID
     gree.assert_only_entry_connections()
 
 
