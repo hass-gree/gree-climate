@@ -94,18 +94,14 @@ class DeviceApiClient:
             force_bind
             or self._transport.get_controller_binding_info(self.controller_mac) is None
         ):
-            # A cloud MQTT transport cannot fall back to another encryption
-            # version, and a device that is already in the Gree account has
-            # nothing to learn from the bind reply: the account holds its real
-            # key, and some devices (notably on the China Mainland broker)
-            # never answer a bind at all. Send the bind packet, but treat the
-            # reply as optional: wait only briefly and then continue with the
-            # account key. Local UDP still performs the normal handshake with
-            # the full timeout to discover the key.
+            # On China Mainland a device in the account never answers a bind,
+            # so wait briefly and keep the account key. Everywhere else the
+            # full handshake stays, so a key changed after setup still comes
+            # from the bind reply.
             use_account_key = (
                 not force_bind
                 and bool(preferred_key)
-                and not self._transport.bind_fallback
+                and self._transport.bind_reply_optional
             )
             try:
                 result = await gree_try_bind(

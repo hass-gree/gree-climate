@@ -151,13 +151,16 @@ async def test_a_device_that_never_answers_the_bind(device: FakeGreeDevice) -> N
 
 
 class CloudPushTransport(FakePushTransport):
-    """A push transport that tries one bind version only, the way MQTT does.
+    """A cloud transport that tries one bind version only, the way MQTT does.
 
     `GreeMqttTransport` sets `bind_fallback` to False, so a cloud device gets a
     single bind attempt and cannot retry with the other encryption version.
+    `bind_reply_optional` is true on China Mainland by default, where a device
+    in the account never answers a bind.
     """
 
     bind_fallback = False
+    bind_reply_optional = True
 
 
 async def test_a_cloud_device_that_ignores_the_bind_still_polls(
@@ -188,6 +191,33 @@ async def test_a_cloud_device_that_ignores_the_bind_still_polls(
     # The bind packet still goes out; only the reply is given up on.
     assert bind_requests(fake) == 1
     assert not [r for r in gree_logs.records if r.levelno >= logging.ERROR]
+
+
+async def test_a_slow_cloud_bind_outside_china_still_gets_the_new_key() -> None:
+    """Outside China the bind reply still corrects a key that changed after setup.
+
+    The cloud outside China answers a bind after 0.3 s. When the unit was
+    paired again, the key stored at setup time is stale and only the bind
+    reply brings the new one. The short China Mainland wait must not cut it
+    off.
+    """
+    fake = FakeGreeDevice()
+    fake.rotate_key()
+    transport = CloudPushTransport(fake)
+    transport.bind_reply_optional = False
+    transport.bind_reply_delay = 0.3
+    client = DeviceApiClient(mac=fake.mac, userid=0)
+    await client.set_transport(transport)
+
+    await client.bind(fake.mac, preferred_key=DEFAULT_SESSION_KEY)
+
+    try:
+        result = await client.query_props([GreeProp.POWER.value])
+    finally:
+        await transport.disconnect()
+
+    assert client.encryption_key == ROTATED_SESSION_KEY
+    assert result.prop_values == {GreeProp.POWER.value: "1"}
 
 
 async def test_a_v2_device_binds_without_an_error_line(

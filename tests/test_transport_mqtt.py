@@ -75,6 +75,13 @@ def test_every_region_has_a_broker() -> None:
     assert set(MQTT_SERVERS) == set(GreeRegion)
 
 
+def test_only_the_china_mainland_broker_allows_a_missing_bind_reply() -> None:
+    """Other regions answer a bind in 140 to 400 ms, see docs/protocol.md."""
+    for region in GreeRegion:
+        mqtt = GreeMqttTransport(user_id="4242", token="cloud-token", region=region)
+        assert mqtt.bind_reply_optional is (region == GreeRegion.CN)
+
+
 async def test_connect_uses_the_broker_of_the_region(
     transport: GreeMqttTransport,
 ) -> None:

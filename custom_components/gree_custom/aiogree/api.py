@@ -1002,9 +1002,8 @@ async def gree_try_bind(
         key: Encryption key for the device (Optional)
         transport: Transport used to communicate with the device
         mac_device: MAC of the device that asks for the bind, None for the controller
-        reply_timeout: Reply timeout for each bind attempt instead of the
-            transport default. Callers that already hold the device key can
-            use a short value to avoid waiting for a device that never answers.
+        reply_timeout: Timeout per bind attempt instead of the transport
+            default; a short value avoids waiting for a silent device.
 
     Returns:
         The encryption key and version accepted by the device.
@@ -1123,8 +1122,7 @@ async def gree_try_bind(
                 cipher=get_cipher(cipher.version, ret_key),
             )
 
-    # A caller that already holds the key only waits briefly for the reply, so
-    # a silent device there is expected; every other caller depends on it.
+    # A short reply_timeout means the caller holds the key, so silence is expected.
     _LOGGER.log(
         logging.DEBUG if reply_timeout is not None else logging.ERROR,
         "[%s] Binding failed with every encryption version for %s",

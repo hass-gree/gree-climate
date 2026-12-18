@@ -14,6 +14,7 @@ from typing import Any
 from aiomqtt.exceptions import MqttConnectError, MqttError
 import pytest
 
+from custom_components.gree_custom.aiogree.transport_mqtt import GreeMqttTransport
 from custom_components.gree_custom.aiogree.transport_udp import GreeUdpTransport
 from custom_components.gree_custom.config_schema import CONFIG_SCHEMA
 from custom_components.gree_custom.const import (
@@ -389,12 +390,15 @@ async def test_setup_binds_a_cloud_device_that_ignores_the_handshake(
     gree: GreeEnv,
     cloud_entry: ConfigEntry,
     component_logs: RecordingHandler,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A cloud device may never answer bind, as on the China Mainland broker.
 
     The account already holds the real key, so the setup falls back to it and
     still loads the entry. Local UDP devices keep their normal handshake.
+    The fake cloud logs in to EU, so the China Mainland behaviour is patched in.
     """
+    monkeypatch.setattr(GreeMqttTransport, "bind_reply_optional", True)
     gree.devices[MAC_B].answer_bind = False
     await hass.config_entries.async_reload(cloud_entry.entry_id)
     await hass.async_block_till_done()

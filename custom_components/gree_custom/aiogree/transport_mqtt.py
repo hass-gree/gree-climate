@@ -82,6 +82,12 @@ class GreeMqttTransport(GreeBaseTransport):
     # The units publish their status on the status topic on their own.
     pushes_status = True
 
+    @property
+    @override
+    def bind_reply_optional(self) -> bool:
+        """Only on China Mainland, where a device in the account never answers a bind."""
+        return self._region == GreeRegion.CN
+
     def __init__(
         self,
         user_id: str,
