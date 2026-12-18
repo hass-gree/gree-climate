@@ -20,6 +20,7 @@ from typing import Any, override
 
 from aiogree import device_api_client, transport_mqtt
 from aiogree.api import (
+    POLLED_PROPS,
     AuxiliaryHeatMode,
     FanSpeed,
     GreeProp,
@@ -186,6 +187,28 @@ async def test_bind_fails_when_the_unit_never_answers(unit: FakeGreeDevice) -> N
         await transport.disconnect()
 
     assert not device.is_bound
+
+
+async def test_a_unit_that_drops_off_the_network_on_a_large_request_binds(
+    unit: FakeGreeDevice, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Issue 691: the column probe must not take the unit off the network.
+
+    A request of 40 columns took a Wi-Fi module away for about 2 minutes, so
+    the info fetch after the probe failed and the device was skipped at setup.
+    """
+    monkeypatch.setattr(device_api_client, "PROBE_TIMEOUT", 0.2)
+    monkeypatch.setattr(device_api_client, "PROBE_TIMEOUT_LOCAL", 0.2)
+    unit.max_columns = 25
+    unit.crash_above = 35
+    unit.crash_for = 5.0
+
+    device, transport = await bind(unit)
+    await transport.disconnect()
+
+    assert device.is_bound
+    assert device.available
+    assert device.firmware_version == "3.75 (Protocol: 1.2.1)"
 
 
 async def test_a_unit_that_answers_an_empty_status_is_not_pruned(
@@ -1220,7 +1243,8 @@ async def test_a_late_bind_reply_copy_does_not_fail_the_first_probe(
     """Issue 649: the bind reply came twice, and the copy failed the first probe.
 
     The copy is encrypted with the generic key, as every bind reply. A failed
-    first probe starts a search that sends more probes, each with X00.
+    probe starts a search below it, so a probe of every step and nothing more
+    means that no probe failed.
     """
     broker.send_before(
         lambda pack: pack.get("t") == "status" and "X00" in pack["cols"],
@@ -1236,7 +1260,13 @@ async def test_a_late_bind_reply_copy_does_not_fail_the_first_probe(
             for pack in unit.packs
             if pack.get("t") == "status" and "X00" in pack["cols"]
         ]
-        assert len(probes) == 1
+        assert [len(pack["cols"]) for pack in probes] == [
+            10,
+            20,
+            30,
+            40,
+            len(POLLED_PROPS),
+        ]
         assert device.supports_property(GreeProp.OP_MODE)
     finally:
         await mqtt.disconnect()
