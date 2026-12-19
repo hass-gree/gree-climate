@@ -87,8 +87,8 @@ and says what to report.
 | `test_discovery_merge.py` | Cloud discovery and merging it with the local list |
 | `test_cloud_api.py` | Login, homes, devices, duplicates, firmware info |
 | `test_device_state.py` | Reads, pending values, held values and their TTL, what counts as supported, pruning |
-| `test_device_api_client.py` | Bind and its log levels, the column probe, diagnostic sweeps and the canary, listeners, one bind shared by the sub-units of a controller |
-| `test_device.py` | The poll cycle, the second status read at bind over the cloud, a copy of an empty info sweep reply at bind (replay of a 5.0.9 log), a V2 info reply that is not UTF-8, a failed first status that takes the device off the transport, a failed command and the Quiet fallback, and the rules between features |
+| `test_device_api_client.py` | Bind and its log levels, the column probe (its order, the test unit, silence above the limit, a module that drops off the network after a large request, issue 691), diagnostic sweeps and the canary, listeners, one bind shared by the sub-units of a controller |
+| `test_device.py` | The poll cycle, a bind on a unit that drops off the network after a large request (issue 691), the second status read at bind over the cloud, a copy of an empty info sweep reply at bind (replay of a 5.0.9 log), a V2 info reply that is not UTF-8, a failed first status that takes the device off the transport, a failed command and the Quiet fallback, and the rules between features |
 | `config_flow/test_setup.py` | The user flow with cloud and LAN, closing it after the login, the YAML import and why it refuses reconfigure, reauth after the broker refuses the token, a failed bind or first refresh that leaves no MQTT client connected, a failed bind next to a parallel one that leaves no unit on a transport |
 | `config_flow/test_reconfigure.py` | The reconfigure menu: finish at once, rediscover with and without new units, edit with and without a new bind, remove, a local-only entry, a VRF host change, closing the flow after a login |
 | `config_flow/test_registry_lookup.py` | `get_device_by_identifier` finds only the device of its own config entry |
@@ -194,7 +194,7 @@ none of that.
 
 A new failure mode is a new keyword on `FakeGreeDevice`, not a new class. The
 ones that exist are `answer_scan`, `answer_bind`, `scan_delay`, `reply_delay`,
-`max_columns`, `silent_above`, `unsupported_props`, `ignored_props`, `ignore_first`, `drop_after`, `raw_reply`,
+`max_columns`, `silent_above`, `crash_above` with `crash_for`, `unsupported_props`, `ignored_props`, `ignore_first`, `drop_after`, `raw_reply`,
 `reply_key`, `answer_status`, `scan_info`, `stale_reads_after_cmd`,
 `apply_commands` and `silent_cmd_values`. There is also `rotate_key()`, for a device that hands out a
 new session key, and `catch_up()`, which ends the stale reads at once.
@@ -220,8 +220,9 @@ prop, and a device that goes quiet part way.
 - **Retries.** A full failure costs a few seconds. Pass `max_retries=1` in a
   test that is not about retrying.
 - **The column probe.** A probe waits `PROBE_TIMEOUT_LOCAL` (2 seconds) over
-  UDP and `PROBE_TIMEOUT` (5 seconds) over MQTT on a unit that says nothing,
-  and a bind runs up to six of them. Shorten both with
+  UDP and `PROBE_TIMEOUT` (5 seconds) over MQTT on a unit that says nothing.
+  The search ends at the first probe without a reply, but a probe after an
+  empty result can still go silent, so a bind can wait on a few of them. Shorten both with
   `monkeypatch.setattr(device_api_client, "PROBE_TIMEOUT", 0.2)` and the same
   call for `PROBE_TIMEOUT_LOCAL` in a test about a silent unit.
 - **The MQTT settle window.** The fake device sends the same reply to the same

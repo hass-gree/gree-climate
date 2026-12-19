@@ -10,6 +10,13 @@ MAX_PACK_SIZE = 512
 # goes below this size, and neither do the batches that use the result.
 MIN_PACK_PROPS = 5
 
+# The column probe climbs in steps of this many columns and never asks for more
+# than one step above a size that passed. A request far above the limit took a
+# Wi-Fi module (firmware 362001061665 V2.06) off the network for about 2 minutes:
+# 30 columns gave an empty result and no harm, 40 columns took the module away
+# (issue 691). A step of 10 reaches 30 before 40.
+PROBE_COLUMN_STEP = 10
+
 # A prop every unit answers. A probe request holds it, so a reply without it
 # means the request had too many columns.
 STATUS_CANARY_PROP = "Pow"

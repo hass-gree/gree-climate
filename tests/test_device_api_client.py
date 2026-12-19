@@ -303,7 +303,11 @@ async def test_a_bind_that_fails_with_every_version_logs_one_error(
 async def test_a_device_without_a_column_limit(
     device: FakeGreeDevice, gree_logs: RecordingHandler
 ) -> None:
-    """One probe is enough when the first one passes, and no limit is kept."""
+    """The probe climbs to the size of the full poll, and no limit is kept.
+
+    It starts small and goes up in steps of 10, because a large first request
+    can take some Wi-Fi modules off the network (issue 691).
+    """
     client, transport = await connect(device)
 
     try:
@@ -316,7 +320,7 @@ async def test_a_device_without_a_column_limit(
     finally:
         await transport.disconnect()
 
-    assert probes == [len(POLLED_PROPS)]
+    assert probes == [10, 20, 30, 40, len(POLLED_PROPS)]
     assert any("are not limited" in line for line in gree_logs.messages())
     assert status_column_counts(device) == [len(POLLED_PROPS)]
 
@@ -393,8 +397,11 @@ async def test_a_device_that_stays_silent_above_its_limit(
 ) -> None:
     """Some firmwares send no reply at all above their limit, not even an empty one.
 
-    The probe still finds the limit. Each silent probe is sent once and waits
-    the probe timeout, so the transport retries do not multiply the bind time.
+    No reply can mean the module dropped off the network (issue 691), so the
+    search ends at the first silent probe and keeps the last size that passed.
+    That limit can be up to 9 columns below the real one. The silent probe is
+    sent once and waits the probe timeout, so the transport retries do not
+    multiply the bind time.
     """
     monkeypatch.setattr(device_api_client, "PROBE_TIMEOUT", 0.2)
     monkeypatch.setattr(device_api_client, "PROBE_TIMEOUT_LOCAL", 0.2)
@@ -410,11 +417,69 @@ async def test_a_device_that_stays_silent_above_its_limit(
         await transport.disconnect()
         device.close()
 
-    silent = [count for count in status_column_counts(device) if count > 12]
-    assert silent
-    assert len(silent) == len(set(silent))
+    assert status_column_counts(device) == [10, 20]
     assert any(
-        "Status requests are limited to 12 columns" in line
+        "Status requests are limited to 10 columns" in line
+        for line in gree_logs.messages()
+    )
+
+
+async def test_the_probe_finds_the_limit_of_the_test_unit(
+    gree_logs: RecordingHandler,
+) -> None:
+    """The U-CS532Z(LT)V3.75 unit answers 29 columns, 30 empty, 31 and more silent.
+
+    The probe finds 29 without one silent probe: 30 is the first failure, and
+    every probe after it is smaller.
+    """
+    device = FakeGreeDevice(max_columns=29, silent_above=30)
+    await device.start()
+    client, transport = await connect(device)
+
+    try:
+        await client.bind(device.mac)
+    finally:
+        await transport.disconnect()
+        device.close()
+
+    assert status_column_counts(device) == [10, 20, 30, 25, 27, 28, 29]
+    assert any(
+        "Status requests are limited to 29 columns" in line
+        for line in gree_logs.messages()
+    )
+
+
+async def test_a_large_probe_that_takes_the_module_off_the_network(
+    gree_logs: RecordingHandler, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Issue 691: a request of 40 columns took a Wi-Fi module off the network.
+
+    The first probe used to ask for the full poll. Every probe after it then got
+    no reply, and the limit fell back to MIN_PACK_PROPS. The probe now climbs
+    from a small size and never asks for more than the first size that failed.
+    The fake models the report: 30 columns give an empty result and no harm,
+    40 columns take the module away for longer than the whole bind.
+    """
+    monkeypatch.setattr(device_api_client, "PROBE_TIMEOUT", 0.2)
+    monkeypatch.setattr(device_api_client, "PROBE_TIMEOUT_LOCAL", 0.2)
+    device = FakeGreeDevice(max_columns=25, crash_above=35, crash_for=5.0)
+    await device.start()
+    client, transport = await connect(device)
+
+    try:
+        await client.bind(device.mac)
+        result = await client.query_props(
+            [prop.value for prop in POLLED_PROPS], len(POLLED_PROPS)
+        )
+    finally:
+        await transport.disconnect()
+        device.close()
+
+    assert max(status_column_counts(device)) <= 35
+    assert not device.is_down()
+    assert STATUS_CANARY_PROP in result.prop_values
+    assert any(
+        "Status requests are limited to 25 columns" in line
         for line in gree_logs.messages()
     )
 
@@ -805,7 +870,7 @@ async def test_unbind_and_rebind(device: FakeGreeDevice) -> None:
 
     assert client.bound
     assert client.encryption_key == DEFAULT_SESSION_KEY
-    assert status_column_counts(device) == [len(POLLED_PROPS)]
+    assert status_column_counts(device) == [10, 20, 30, 40, len(POLLED_PROPS)]
 
 
 async def test_unbind_on_an_unbound_client_does_nothing() -> None:

@@ -1,6 +1,7 @@
 """Client used to interface with the actual device through a Transport."""
 
 from collections.abc import Callable, Mapping
+from enum import Enum, auto
 import logging
 
 from .api import (
@@ -19,6 +20,7 @@ from .cipher import CipherBase, EncryptionVersion, get_cipher
 from .const import (
     CLOUD_BIND_REPLY_TIMEOUT,
     MIN_PACK_PROPS,
+    PROBE_COLUMN_STEP,
     PROBE_TIMEOUT,
     PROBE_TIMEOUT_LOCAL,
     STATUS_CANARY_PROP,
@@ -29,6 +31,18 @@ from .helpers import chunked, gree_decrypt_pack, redact_str
 from .transport import GreeBaseTransport
 
 _LOGGER = logging.getLogger(__name__)
+
+
+class _ProbeResult(Enum):
+    """How a device answered one column probe."""
+
+    PASSED = auto()
+    # The device answered, but not in full: an empty result or a column with
+    # an empty name. The device is still there.
+    REFUSED = auto()
+    # No reply, or a reply that could not be read. The module may have dropped
+    # off the network.
+    SILENT = auto()
 
 
 class DeviceApiClient:
@@ -159,47 +173,67 @@ class DeviceApiClient:
 
         Some firmwares cap the number of columns per status request. The cap
         differs per firmware, so it is measured here instead of being fixed.
-        The first probe asks for as many columns as the default poll has,
-        which is the largest status request the component sends. If that
-        works there is nothing to limit and `_max_props` stays None. If it
-        fails, a binary search below it looks for the largest size that
-        still works. The result is kept until `unbind()`.
+        The probe climbs in steps of PROBE_COLUMN_STEP up to the size of the
+        default poll, which is the largest status request the component sends.
+        A request far above the cap can take a Wi-Fi module off the network
+        (issue 691), so no probe asks for more than the first size that failed.
+        If every step passes there is nothing to limit and `_max_props` stays
+        None. After an empty result, a binary search between the last size that
+        passed and the failed one finds the largest size that still works.
+        After no reply at all the search ends, because the module may be gone,
+        and the last size that passed is kept. The result is kept until
+        `unbind()`.
 
         A probe never raises. A device that answers nothing at all ends up on
         MIN_PACK_PROPS, and the empty status guard in `GreeDevice` deals with
         the rest.
         """
-        first = len(POLLED_PROPS)
+        largest = len(POLLED_PROPS)
+        best: int | None = None
+        failed: int | None = None
+        result = _ProbeResult.PASSED
 
-        if await self._probe_columns(first):
+        size = PROBE_COLUMN_STEP
+        while True:
+            size = min(size, largest)
+            result = await self._probe_columns(size)
+            if result is not _ProbeResult.PASSED:
+                failed = size
+                break
+            best = size
+            if size == largest:
+                break
+            size += PROBE_COLUMN_STEP
+
+        if failed is None:
             self._max_props = None
             _LOGGER.debug(
                 "[%s] Status requests are not limited, %d columns are answered",
                 self._mac,
-                first,
+                largest,
             )
             return
 
-        # Largest size that still works, somewhere below the failing first probe
-        low = MIN_PACK_PROPS
-        high = first - 1
-        best: int | None = None
+        if result is _ProbeResult.REFUSED:
+            # Largest size that still works, between the last pass and the
+            # failure. Every probe here is smaller than the failed one.
+            low = (best or MIN_PACK_PROPS - 1) + 1
+            high = failed - 1
 
-        while low <= high:
-            middle = (low + high) // 2
-            if await self._probe_columns(middle):
-                best = middle
-                low = middle + 1
-            else:
-                high = middle - 1
+            while low <= high:
+                middle = (low + high) // 2
+                if await self._probe_columns(middle) is _ProbeResult.PASSED:
+                    best = middle
+                    low = middle + 1
+                else:
+                    high = middle - 1
 
         if best is None:
             self._max_props = MIN_PACK_PROPS
             _LOGGER.warning(
-                "[%s] Not even %d columns were answered, the device may be "
+                "[%s] No column probe passed, the device may be "
                 "answering nothing at all. Using %d columns per request",
                 self._mac,
-                MIN_PACK_PROPS,
                 MIN_PACK_PROPS,
             )
             return
@@ -207,17 +241,18 @@ class DeviceApiClient:
         self._max_props = best
         _LOGGER.info("[%s] Status requests are limited to %d columns", self._mac, best)
 
-    async def _probe_columns(self, count: int) -> bool:
-        """Ask for `count` columns once and tell if the device answered well.
+    async def _probe_columns(self, count: int) -> _ProbeResult:
+        """Ask for `count` columns once and tell how the device answered.
 
         The request holds STATUS_CANARY_PROP, which every unit answers, plus
         throw-away names the device does not know. The probe passes when the
         canary comes back and no column with an empty name comes back. An empty
-        name is how some firmwares mark a request they had to cut short. No
-        reply, an empty reply or any error is a failure.
+        name is how some firmwares mark a request they had to cut short. An
+        empty reply, or one without the canary, is a refusal. No reply or any
+        error counts as silent.
         """
         if not self.binding_info or not self._transport:
-            return False
+            return _ProbeResult.SILENT
 
         props = [STATUS_CANARY_PROP, *[f"X{i:02d}" for i in range(count - 1)]]
         timeout = (
@@ -241,7 +276,7 @@ class DeviceApiClient:
 
         except GreeError as err:
             _LOGGER.debug("[%s] Probe of %d columns failed: %s", self._mac, count, err)
-            return False
+            return _ProbeResult.SILENT
 
         # A dict that holds the canary is never empty, so this covers the
         # empty reply case as well.
@@ -256,7 +291,7 @@ class DeviceApiClient:
             "passed" if passed else "failed",
         )
 
-        return passed
+        return _ProbeResult.PASSED if passed else _ProbeResult.REFUSED
 
     async def unbind(self) -> None:
         """Unbind from the current transport."""
