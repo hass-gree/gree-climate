@@ -116,8 +116,8 @@ class DeviceApiClient:
                     ),
                 )
 
-            except GreeError as bind_error:
-                if not use_account_key:
+            except Exception as bind_error:
+                if not use_account_key or not isinstance(bind_error, GreeError):
                     _LOGGER.exception("Error while binding")
                     await self._transport.remove_device(
                         mac_addr=self._mac,

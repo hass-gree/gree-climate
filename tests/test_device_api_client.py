@@ -193,6 +193,33 @@ async def test_a_cloud_device_that_ignores_the_bind_still_polls(
     assert not [r for r in gree_logs.records if r.levelno >= logging.ERROR]
 
 
+async def test_an_unexpected_bind_error_still_unregisters_the_device(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Only a bind failure falls back to the account key.
+
+    Any other exception still unregisters the device from the transport, as
+    it did before the optional bind reply, so nothing is left behind.
+    """
+    fake = FakeGreeDevice()
+    transport = CloudPushTransport(fake)
+    client = DeviceApiClient(mac=fake.mac, userid=0)
+    await client.set_transport(transport)
+
+    async def broken_bind(*args: Any, **kwargs: Any) -> Any:
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(device_api_client, "gree_try_bind", broken_bind)
+
+    with pytest.raises(RuntimeError, match="boom"):
+        await client.bind(fake.mac, preferred_key=DEFAULT_SESSION_KEY)
+
+    assert transport.get_controller_connected_devices(fake.mac) == []
+    assert fake.mac not in transport.listener_macs()
+    assert not client.bound
+    await transport.disconnect()
+
+
 async def test_a_slow_cloud_bind_outside_china_still_gets_the_new_key() -> None:
     """Outside China the bind reply still corrects a key that changed after setup.
 
