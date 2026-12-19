@@ -416,6 +416,9 @@
         "turbo_availability": {
             "message": "强劲模式仅在制冷和制热模式下可用。"
         },
+        "auto_target_temperature": {
+            "message": "自动模式下，设备使用自己的目标温度。请切换到其他模式后再设置。"
+        },
         "entity_unavailable": {
             "message": "该实体不可用。"
         },

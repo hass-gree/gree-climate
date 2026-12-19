@@ -28,7 +28,7 @@ from custom_components.gree_custom.coordinator import (
 )
 from homeassistant.components.climate import HVACAction, HVACMode  # pyright: ignore[reportPrivateImportUsage]
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import MAJOR_VERSION, MINOR_VERSION, EntityCategory
+from homeassistant.const import MAJOR_VERSION, MINOR_VERSION, STATE_OFF, EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er, issue_registry as ir
 from tests.config_flow.conftest import MAC_A, GreeEnv, add_entry
@@ -176,23 +176,32 @@ async def test_a_stopped_compressor_shows_idle_after_it_ran(
     assert_hvac_action(hass, HVACAction.IDLE)
 
 
-async def test_a_frequency_never_above_zero_does_not_show_idle(
+async def test_a_zero_at_the_first_poll_means_stopped(
     hass: HomeAssistant, gree: GreeEnv
 ) -> None:
-    """The unit is on in Cool and its frequency is 0 since the bind.
+    """Issue 687: with the feature on, a 0 means the compressor rests, at once.
 
-    Some units always answer 0 (issue 615), so a 0 that was never above 0 does
-    not prove that the compressor rests. The action follows the mode, also
-    with the feature on.
+    The unit is on in Cool and its frequency is 0 since the bind. The user
+    turned the feature on, so the frequency is trusted. Compressor Running is
+    off after a start, not unknown. A unit that always answers 0 (issue 615)
+    is caught by the repair issue below.
     """
     unit = gree.devices[MAC_A]
     unit.values.update(COMPRESSOR_VALUES)
     unit.values[GreeProp.SENSOR_COMPRESSOR_FREQUENCY.value] = 0
     host = await gree.start_udp(unit)
-    await add_entry(hass, ["local"], [MAC_A], [host], options=WITH_FEATURE)
+    entry = await add_entry(hass, ["local"], [MAC_A], [host], options=WITH_FEATURE)
 
-    assert registry_row(hass, "binary_sensor", "compressor_running")
-    assert_hvac_action(hass, HVACAction.COOLING)
+    row = registry_row(hass, "binary_sensor", "compressor_running")
+    er.async_get(hass).async_update_entity(row.entity_id, disabled_by=None)
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert coordinator_of(entry).compressor_running is False
+    state = hass.states.get(row.entity_id)
+    assert state is not None
+    assert state.state == STATE_OFF
+    assert_hvac_action(hass, HVACAction.IDLE)
 
 
 # The fake unit has a room temperature of 21 degrees Celsius.

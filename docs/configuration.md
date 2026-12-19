@@ -104,14 +104,14 @@ The external sensors only change what the climate entity shows. The unit keeps u
 
 ## Reconfigure
 
-Open the entry under **Settings** > **Devices & Services**, click the three dots and choose **Reconfigure**. A menu opens. You can use its items as often as you like, in any order. Nothing is saved until you choose **Save and reload**. That writes all changes at once and reloads the entry one time, so the changes work right away without a restart. If you close the flow before that, nothing changes.
+Open the entry under **Settings** > **Devices & Services**, click the three dots and choose **Reconfigure**. A menu opens. You can use its items as often as you like, in any order. Nothing is saved until you choose **Save changes and reload**. That writes all changes at once and reloads the entry one time, so the changes work right away without a restart. If you close the dialog before that, all changes are lost, also devices that **Look for devices again** found. Home Assistant forms cannot show a separate save button, so this menu item is the save step. A device added here gets no area dialog: set its area on the device page.
 
 | Menu item | What it does |
 |---|---|
 | Edit a device | Pick one device. Its [connection options](#connection-options) and [device features](#device-features) open with the current values filled in. No discovery runs. |
 | Look for devices again | Runs discovery again, as in the first setup. The list only shows what is new: devices that are not set up yet, and devices that discovery found on a new connection. An example is a cloud device that now also answers on the local network. The devices you pick go through the device pages, with the found IP address and controller MACs filled in. The other devices keep their settings, and only their IP address and controller MACs are updated. Nothing is removed. When nothing is new, a page tells you so and you go back to the menu. |
 | Remove devices | Pick the devices to remove from the entry. |
-| Save and reload | Writes the changes and reloads the entry. |
+| Save changes and reload | Writes the changes and reloads the entry. |
 
 **Edit a device** does not log in to the Gree account, so the Gree app stays logged in. The one exception is a stored token that the server refuses: then it logs in once, see [Gree account](#gree-account). When you keep the connection settings that decide how the device binds (key, user ID, IP address, port, encryption version, controller MACs and Prefer Cloud Connection), the integration uses the running connection of the device and does not bind again. When you change one of them, the integration binds again. For a cloud device it uses the stored session for that.
 

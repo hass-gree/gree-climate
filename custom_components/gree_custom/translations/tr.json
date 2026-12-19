@@ -416,6 +416,9 @@
         "turbo_availability": {
             "message": "Turbo modu yalnızca Soğutma ve Isıtma modlarında kullanılabilir."
         },
+        "auto_target_temperature": {
+            "message": "Otomatik modda cihaz kendi hedef sıcaklığını kullanır. Ayarlamak için başka bir moda geçin."
+        },
         "entity_unavailable": {
             "message": "Varlık kullanılamıyor."
         },

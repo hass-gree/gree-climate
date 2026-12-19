@@ -116,6 +116,12 @@ class GreeBaseTransport(ABC):
     # The transport can deliver a late copy of an earlier reply that the reply
     # check of make_reply_check cannot tell apart from the real reply.
     repeats_replies: bool = False
+
+    @property
+    def bind_reply_optional(self) -> bool:
+        """Whether a bind may get no reply, so the client keeps the key it holds."""
+        return False
+
     # The transport delivers the status a device sends on its own, without a
     # request. Without it only the answers to a poll arrive.
     pushes_status: bool = False

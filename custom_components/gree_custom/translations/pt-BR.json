@@ -416,6 +416,9 @@
         "turbo_availability": {
             "message": "O modo Turbo só está disponível nos modos Frio e Aquecimento."
         },
+        "auto_target_temperature": {
+            "message": "No modo Auto, o aparelho usa a própria temperatura alvo. Mude para outro modo para definir uma."
+        },
         "entity_unavailable": {
             "message": "A entidade está indisponível."
         },

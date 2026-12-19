@@ -297,6 +297,20 @@ async def test_a_zone_target_temperature_is_sent_minus_16(
     assert controller.units[controller.zone_macs[0]]["StTem"] == 14
 
 
+async def test_a_zone_target_is_still_sent_in_auto(
+    controller: FakeZoneController, zone: GreeDevice
+) -> None:
+    """The device does not refuse. After a switch from Auto the zones still report Auto, and the recall must go out."""
+    for unit in controller.units.values():
+        unit["Mod"] = 5
+    await zone.fetch_device_status()
+
+    zone.set_target_temperature(21)
+    await zone.push_device_status()
+
+    assert controller.units[controller.zone_macs[0]]["StTem"] == 5
+
+
 async def test_a_zone_takes_half_degrees_in_celsius(
     controller: FakeZoneController, zone: GreeDevice
 ) -> None:

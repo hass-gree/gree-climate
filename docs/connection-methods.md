@@ -43,6 +43,8 @@ A device that answers locally is controlled locally. The cloud is then used only
 
 The devices you pick are added to the entry for the account.
 
+A local-only device that is already configured moves into the account entry when a cloud account is added. Its local settings stay, and the cloud controller MAC (`cloud.mac_controller_cloud`) and account `uid` come from the device list. Rediscover in [Reconfigure](config-entry.md#reconfigure) does the same for an entry moved before this fix.
+
 ## Which one to pick
 
 - Device on the same network as Home Assistant: local.

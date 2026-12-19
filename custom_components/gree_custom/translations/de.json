@@ -416,6 +416,9 @@
         "turbo_availability": {
             "message": "Der Turbo-Modus ist nur in den Modi Kühlen und Heizen verfügbar."
         },
+        "auto_target_temperature": {
+            "message": "Im Modus Auto verwendet das Gerät seine eigene Zieltemperatur. Wechseln Sie in einen anderen Modus, um eine festzulegen."
+        },
         "entity_unavailable": {
             "message": "Die Entität ist nicht verfügbar."
         },

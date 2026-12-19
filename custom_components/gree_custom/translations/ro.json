@@ -416,6 +416,9 @@
         "turbo_availability": {
             "message": "Modul Turbo este disponibil doar în modurile Răcire și Încălzire."
         },
+        "auto_target_temperature": {
+            "message": "În modul Auto, unitatea folosește propria temperatură țintă. Treceți la alt mod pentru a seta una."
+        },
         "entity_unavailable": {
             "message": "Entitatea nu este disponibilă."
         },

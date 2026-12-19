@@ -416,6 +416,9 @@
         "turbo_availability": {
             "message": "Tryb Turbo jest dostępny tylko w trybach Chłodzenie i Ogrzewanie."
         },
+        "auto_target_temperature": {
+            "message": "W trybie Auto urządzenie używa własnej temperatury docelowej. Aby ją ustawić, przełącz na inny tryb."
+        },
         "entity_unavailable": {
             "message": "Encja jest niedostępna."
         },

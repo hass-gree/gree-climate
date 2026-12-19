@@ -29,7 +29,7 @@ from homeassistant.core import (
     State,
     callback,
 )
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.restore_state import ExtraStoredData, RestoreEntity
@@ -457,6 +457,8 @@ class GreeClimate(GreeEntity, ClimateEntity, RestoreEntity):  # pyright: ignore[
             if (
                 self._attr_supported_features & ClimateEntityFeature.TARGET_TEMPERATURE
                 and last_target_temperature != self._attr_native_target_temperature
+                # The unit keeps its own target in Auto
+                and self.get_hvac_mode() != HVACMode.AUTO
             ):
                 try:
                     await self.async_set_temperature(
@@ -1015,6 +1017,17 @@ class GreeClimate(GreeEntity, ClimateEntity, RestoreEntity):  # pyright: ignore[
         if not self.available:
             raise HomeAssistantError(
                 translation_domain=DOMAIN, translation_key="entity_unavailable"
+            )
+
+        # In Auto the unit uses its own target temperature and keeps it, so a
+        # new one is refused. Given with another mode, it is set with that mode.
+        if (
+            temperature is not None
+            and hvac_mode not in self._attr_hvac_modes
+            and self.get_hvac_mode() == HVACMode.AUTO
+        ):
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="auto_target_temperature"
             )
 
         # Ignore temperature if mode is AUTO

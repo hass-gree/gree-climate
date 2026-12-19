@@ -176,8 +176,9 @@ class GreeDevice:
         self._target_temp_bit_prop: GreeProp | None = None
         self._temp_unit_prop: GreeProp | None = None
 
-        # True once the compressor frequency was above 0, see
-        # compressor_running. Some units always answer 0 (issue 615).
+        # True once the compressor frequency was above 0. Some units always
+        # answer 0 (issue 615): the coordinator uses this flag to raise a
+        # repair issue for them.
         self._compressor_frequency_seen: bool = False
 
         # The user option "Use half-degrees °C". None when the user made no
@@ -709,8 +710,8 @@ class GreeDevice:
         # The frequency is kept when the unit answers the column, also at 0:
         # it is 0 while the compressor rests, so a 0 at bind does not prove
         # that the unit has no frequency. Some units answer 0 at all times
-        # (issue 615). So the user turns the frequency on as a feature, and
-        # compressor_running only trusts a 0 after a value above 0.
+        # (issue 615). So the user turns the frequency on as a feature, and a
+        # repair issue tells the user when the frequency stays 0.
 
         self._detect_energy_props()
         self._drop_zone_controller_targets()
@@ -1114,18 +1115,17 @@ class GreeDevice:
 
     @property
     def compressor_running(self) -> bool | None:
-        """Return True while the compressor runs, None when that is not known.
+        """Return True while the compressor runs, None without compressor data.
 
-        It is not known without compressor data, and also while the frequency
-        was never above 0: some units answer 0 even while the compressor runs
-        (issue 615). A 0 is only trusted as "stopped" after a value above 0.
+        A 0 means "stopped" at once, also before the frequency was ever above
+        0 (issue 687). Some units answer 0 even while the compressor runs
+        (issue 615), but the user turns the frequency on as a feature, and the
+        coordinator raises a repair issue when it stays 0.
         """
         frequency = self.compressor_frequency
         if frequency is None:
             return None
-        if frequency > 0:
-            return True
-        return False if self._compressor_frequency_seen else None
+        return frequency > 0
 
     def _telemetry_temperature_c(self, prop: GreeProp) -> int | None:
         """Return a compressor or coil temperature in Celsius if available."""

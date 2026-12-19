@@ -24,8 +24,10 @@ from custom_components.gree_custom.const import (
     CONF_DEVICES,
     CONF_ENCRYPTION_VERSION,
     CONF_EXTRA_SCAN_HOSTS,
+    CONF_MAC_CONTROLLER_CLOUD,
     CONF_MAC_CONTROLLER_LOCAL,
     CONF_PREFER_CLOUD,
+    CONF_UID,
     CONFENTRY_ID_LOCAL_ONLY,
     DOMAIN,
 )
@@ -228,6 +230,99 @@ async def test_rediscover_runs_the_forms_of_every_picked_unit(
     assert isinstance(coordinator_transport(cloud_entry, MAC_C), GreeMqttTransport)
 
     assert gree.logins == 1
+    gree.assert_only_entry_connections()
+
+
+async def test_rediscover_fills_in_the_uid_of_a_migrated_device(
+    hass: HomeAssistant, gree: GreeEnv, cloud_entry: ConfigEntry
+) -> None:
+    """Rediscover gives a device moved in before the fix its account uid back.
+
+    The stored 0 and the empty cloud controller MAC put the device through the
+    form, which starts with the account uid and the found MAC.
+    """
+    data = copy.deepcopy(dict(cloud_entry.data))
+    conn_a = data[CONF_DEVICES][MAC_A][CONF_DEVICE_CONNECTION]
+    conn_a[CONF_UID] = 0
+    conn_a[CONF_DEVICE_CONNECTION_CLOUD][CONF_MAC_CONTROLLER_CLOUD] = ""
+    hass.config_entries.async_update_entry(cloud_entry, data=data)
+
+    result = await start_reconfigure(hass, cloud_entry)
+    result = await choose(hass, result, "rediscover")
+    result = await submit(hass, result, include_local=False)
+    result = await submit(hass, result)
+    assert result["step_id"] == "device_picker"
+    assert MAC_A in picker_options(result)
+
+    result = await submit(hass, result, **{CONF_DEVICES: [MAC_A]})
+    assert result["step_id"] == "connection_options"
+    shown = form_input(result)
+    assert shown[CONF_UID] == USER_ID
+    assert shown[CONF_DEVICE_CONNECTION_CLOUD][CONF_MAC_CONTROLLER_CLOUD] == MAC_A
+
+    result = await submit_device_forms(hass, result, [MAC_A])
+    result = await choose(hass, result, "finish")
+    assert result["reason"] == "reconfigure_successful"
+    await hass.async_block_till_done()
+
+    stored_a = connection(cloud_entry, MAC_A)
+    assert stored_a[CONF_UID] == USER_ID
+    assert stored_a[CONF_DEVICE_CONNECTION_CLOUD][CONF_MAC_CONTROLLER_CLOUD] == MAC_A
+    gree.assert_only_entry_connections()
+
+
+async def test_rediscover_refreshes_the_uid_of_a_configured_device(
+    hass: HomeAssistant, gree: GreeEnv, cloud_entry: ConfigEntry
+) -> None:
+    """A device the picker leaves out still gets the account uid back."""
+    data = copy.deepcopy(dict(cloud_entry.data))
+    data[CONF_DEVICES][MAC_A][CONF_DEVICE_CONNECTION][CONF_UID] = 0
+    hass.config_entries.async_update_entry(cloud_entry, data=data)
+    # C left the account, so nothing is new and only configured devices refresh.
+    gree.cloud.devices_per_home[1] = [
+        d for d in gree.cloud.devices_per_home[1] if d["mac"] != MAC_C
+    ]
+
+    result = await start_reconfigure(hass, cloud_entry)
+    result = await choose(hass, result, "rediscover")
+    result = await submit(hass, result, include_local=False)
+    result = await submit(hass, result)
+    assert result["step_id"] == "no_new_devices"
+    result = await submit(hass, result)
+    result = await choose(hass, result, "finish")
+    assert result["reason"] == "reconfigure_successful"
+    await hass.async_block_till_done()
+
+    assert connection(cloud_entry, MAC_A)[CONF_UID] == USER_ID
+    gree.assert_only_entry_connections()
+
+
+async def test_rediscover_keeps_a_local_only_device_without_the_account_uid(
+    hass: HomeAssistant, gree: GreeEnv
+) -> None:
+    """A local-only unit in a cloud entry keeps its uid 0 on refresh.
+
+    The account lists no device, so the LAN scan adds A over UDP only. It is
+    not in the account, so the account uid must not be written to it.
+    """
+    gree.cloud.devices_per_home[1] = []
+    host_a = await gree.start_udp(gree.devices[MAC_A])
+    entry = await add_entry(hass, ["cloud", "local"], [MAC_A], [host_a])
+    assert connection(entry, MAC_A)[CONF_UID] == 0
+    gree.reset_counts()
+
+    result = await start_reconfigure(hass, entry)
+    result = await choose(hass, result, "rediscover")
+    result = await submit(hass, result, include_local=True)
+    result = await submit(hass, result)
+    result = await submit(hass, result, **{CONF_EXTRA_SCAN_HOSTS: [host_a]})
+    assert result["step_id"] == "no_new_devices"
+    result = await submit(hass, result)
+    result = await choose(hass, result, "finish")
+    assert result["reason"] == "reconfigure_successful"
+    await hass.async_block_till_done()
+
+    assert connection(entry, MAC_A)[CONF_UID] == 0
     gree.assert_only_entry_connections()
 
 
@@ -482,6 +577,53 @@ async def test_local_only_entry_never_logs_in(
     assert not gree.cloud.requests
     assert not gree.broker.clients
     assert gree.setup_calls == 1
+    gree.assert_only_entry_connections()
+
+
+async def test_local_only_rediscover_adds_a_new_unit(
+    hass: HomeAssistant, gree: GreeEnv
+) -> None:
+    """A unit that rediscover finds is added to the local-only entry.
+
+    Issue 692: B was not found at the first setup. Rediscover finds it, and
+    it is only in the entry after Save changes and reload. Closing the flow before
+    that leaves the entry as it was.
+    """
+    host_a = await gree.start_udp(gree.devices[MAC_A])
+    host_b = await gree.start_udp(gree.devices[MAC_B])
+    entry = await add_entry(hass, ["local"], [MAC_A], [host_a])
+    assert set(entry.data[CONF_DEVICES]) == {MAC_A}
+
+    async def rediscover_b() -> dict:
+        result = await start_reconfigure(hass, entry)
+        result = await choose(hass, result, "rediscover")
+        assert result["step_id"] == "local_add"
+        result = await submit(hass, result, **{CONF_EXTRA_SCAN_HOSTS: [host_a, host_b]})
+        assert result["step_id"] == "device_picker"
+        assert picker_options(result) == [MAC_B]
+        result = await submit(hass, result, **{CONF_DEVICES: [MAC_B]})
+        while result["type"] is FlowResultType.FORM:
+            result = await submit(hass, result)
+        assert result["type"] is FlowResultType.MENU
+        return result
+
+    # Closing the flow at the menu drops the found unit
+    result = await rediscover_b()
+    hass.config_entries.flow.async_abort(result["flow_id"])
+    await hass.async_block_till_done()
+    assert set(entry.data[CONF_DEVICES]) == {MAC_A}
+
+    # Save changes and reload adds it and sets it up
+    result = await rediscover_b()
+    result = await choose(hass, result, "finish")
+    await hass.async_block_till_done()
+
+    assert result["reason"] == "reconfigure_successful"
+    assert set(entry.data[CONF_DEVICES]) == {MAC_A, MAC_B}
+    assert entry.state is ConfigEntryState.LOADED
+    assert set(entry.runtime_data) == {MAC_A, MAC_B}
+    assert registry_device(hass, entry, MAC_B) is not None
+    assert not gree.cloud.requests
     gree.assert_only_entry_connections()
 
 

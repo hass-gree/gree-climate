@@ -416,6 +416,9 @@
         "turbo_availability": {
             "message": "A Turbó mód csak Hűtés és Fűtés módban érhető el."
         },
+        "auto_target_temperature": {
+            "message": "Auto módban a készülék a saját célhőmérsékletét használja. A beállításhoz váltson másik módra."
+        },
         "entity_unavailable": {
             "message": "Az entitás nem érhető el."
         },

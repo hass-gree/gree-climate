@@ -416,6 +416,9 @@
         "turbo_availability": {
             "message": "Le mode Turbo n'est disponible qu'en modes Refroidissement et Chauffage."
         },
+        "auto_target_temperature": {
+            "message": "En mode Auto, l'appareil utilise sa propre température cible. Passez à un autre mode pour en définir une."
+        },
         "entity_unavailable": {
             "message": "L'entité est indisponible."
         },

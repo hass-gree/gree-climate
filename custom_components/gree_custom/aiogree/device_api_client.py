@@ -17,6 +17,7 @@ from .api import (
 )
 from .cipher import CipherBase, EncryptionVersion, get_cipher
 from .const import (
+    CLOUD_BIND_REPLY_TIMEOUT,
     MIN_PACK_PROPS,
     PROBE_TIMEOUT,
     PROBE_TIMEOUT_LOCAL,
@@ -93,6 +94,15 @@ class DeviceApiClient:
             force_bind
             or self._transport.get_controller_binding_info(self.controller_mac) is None
         ):
+            # On China Mainland a device in the account never answers a bind,
+            # so wait briefly and keep the account key. Everywhere else the
+            # full handshake stays, so a key changed after setup still comes
+            # from the bind reply.
+            use_account_key = (
+                not force_bind
+                and bool(preferred_key)
+                and self._transport.bind_reply_optional
+            )
             try:
                 result = await gree_try_bind(
                     self.controller_mac,
@@ -101,26 +111,44 @@ class DeviceApiClient:
                     preferred_key,
                     self._transport,
                     mac_device=self._mac,
+                    reply_timeout=(
+                        CLOUD_BIND_REPLY_TIMEOUT if use_account_key else None
+                    ),
                 )
 
-            except Exception:
-                _LOGGER.exception("Error while binding")
-                await self._transport.remove_device(
-                    mac_addr=self._mac,
-                    mac_addr_controller=self.controller_mac,
-                    listener=self._handle_transport_message,
-                )
-                raise
+            except Exception as bind_error:
+                if not use_account_key or not isinstance(bind_error, GreeError):
+                    _LOGGER.exception("Error while binding")
+                    await self._transport.remove_device(
+                        mac_addr=self._mac,
+                        mac_addr_controller=self.controller_mac,
+                        listener=self._handle_transport_message,
+                    )
+                    raise
 
-            else:
-                self._transport.set_controller_binding_info(self.controller_mac, result)
+                version = preferred_version or EncryptionVersion.V1
+                result = BindingInfo(
+                    encryption_key=preferred_key,
+                    encryption_version=version,
+                    cipher=get_cipher(version, preferred_key),
+                )
                 _LOGGER.info(
-                    "[%s] Device is bound with version %s and key %s via %s",
+                    "[%s] Bind via %s failed (%s). Using encryption key %s "
+                    "from the cloud account instead",
                     self.controller_mac,
-                    result.encryption_version,
-                    redact_str(result.encryption_key),
                     self._transport,
+                    bind_error,
+                    redact_str(preferred_key),
                 )
+
+            self._transport.set_controller_binding_info(self.controller_mac, result)
+            _LOGGER.info(
+                "[%s] Device is bound with version %s and key %s via %s",
+                self.controller_mac,
+                result.encryption_version,
+                redact_str(result.encryption_key),
+                self._transport,
+            )
 
         self._available = True
 

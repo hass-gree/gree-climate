@@ -14,6 +14,7 @@ It answers with `FakeGreeDevice`, so the protocol itself is still the real
 thing. Only the wire is missing.
 """
 
+import asyncio
 from collections.abc import Callable
 import json
 from typing import Any, override
@@ -28,6 +29,8 @@ class FakePushTransport(GreeBaseTransport):
     """A transport that talks to a fake device in memory and can push."""
 
     batch_support = False
+    # Hold a bind reply back, to model a cloud that answers it in 140-400 ms.
+    bind_reply_delay: float = 0.0
 
     def __init__(self, device: FakeGreeDevice) -> None:
         """Wrap a fake device."""
@@ -79,7 +82,7 @@ class FakePushTransport(GreeBaseTransport):
         """Hand the request to the fake device and return its reply.
 
         The fake answers at once and only once, so mac_device and is_reply
-        are not needed.
+        are not needed. A bind reply is held back by bind_reply_delay.
         """
         envelope = json.loads(json_str)
         self.device.requests.append(envelope)
@@ -87,6 +90,19 @@ class FakePushTransport(GreeBaseTransport):
         reply = self.device.handle(envelope)
         if reply is None:
             raise GreeConnectionError(f"No answer from {self.device.mac}")
+
+        if (
+            self.bind_reply_delay
+            and self.device.packs
+            and self.device.packs[-1].get("t") == "bind"
+        ):
+            wait = 5.0 if timeout is None else max(timeout, 0)
+            try:
+                await asyncio.wait_for(asyncio.sleep(self.bind_reply_delay), wait)
+            except TimeoutError as err:
+                raise GreeConnectionError(
+                    f"No bind reply from {self.device.mac} within {wait} s"
+                ) from err
 
         return json.dumps(reply)
 

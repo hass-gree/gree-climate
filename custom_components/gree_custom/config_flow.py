@@ -1020,21 +1020,28 @@ class SetupConfigFlow(ConfigFlow, domain=DOMAIN):
 
         A device is new when it is not in the pending devices, or when
         discovery found a connection it lacks (see `_adds_connection`). The
-        other configured devices only get their host and controller MACs
-        refreshed, like the DHCP step, without a form and without a bind.
-        Rediscover never removes a device.
+        other configured devices get their host and controller MACs refreshed,
+        and a cloud device keeps the account uid when it has none or one left
+        at 0 by an older migration, like the DHCP step, without a form and
+        without a bind. Rediscover never removes a device.
         """
         pending: dict[str, Any] = self._pending_devices or {}
         new_devices: dict[str, GreeDiscoveredDevice] = {}
+        cloud_uid = (self._config_data.get(CONF_CLOUD) or {}).get(CONF_UID)
 
         for mac, d in self._discovered_devices.items():
             dev_conf = pending.get(mac)
             if dev_conf is None or _adds_connection(d, dev_conf):
                 new_devices[mac] = d
             else:
-                _apply_discovery_info(
-                    d, dev_conf.setdefault(CONF_DEVICE_CONNECTION, {})
-                )
+                connection = dev_conf.setdefault(CONF_DEVICE_CONNECTION, {})
+                _apply_discovery_info(d, connection)
+                if (
+                    cloud_uid is not None
+                    and d.mac_controller_mqtt
+                    and not connection.get(CONF_UID)
+                ):
+                    connection[CONF_UID] = cloud_uid
 
         self._discovered_devices = new_devices
 
@@ -1276,6 +1283,13 @@ class SetupConfigFlow(ConfigFlow, domain=DOMAIN):
             if pending_connection:
                 default = copy.deepcopy(pending_connection)
                 _apply_discovery_info(d, default)
+                cloud_uid = (self._config_data.get(CONF_CLOUD) or {}).get(CONF_UID)
+                if (
+                    cloud_uid is not None
+                    and d.mac_controller_mqtt
+                    and not default.get(CONF_UID)
+                ):
+                    default[CONF_UID] = cloud_uid
 
         defaults = (
             default
@@ -1423,7 +1437,21 @@ class SetupConfigFlow(ConfigFlow, domain=DOMAIN):
                     if mac in self._discovered_devices_cloud:
                         # Move this device to the new cloud entry
                         if mac not in device_configs:
-                            device_configs[mac] = local_devices[mac]
+                            # The local entry only stored the local side, so
+                            # take the cloud side from the discovery that
+                            # matched this device. Without it the entry has a
+                            # cloud account and the device has no cloud
+                            # controller MAC to address MQTT requests to.
+                            moved = copy.deepcopy(local_devices[mac])
+                            connection = moved.setdefault(CONF_DEVICE_CONNECTION, {})
+                            cloud_device = self._discovered_devices_cloud[mac]
+                            _apply_discovery_info(cloud_device, connection)
+                            cloud_uid = (self._config_data.get(CONF_CLOUD) or {}).get(
+                                CONF_UID
+                            )
+                            if cloud_uid is not None:
+                                connection[CONF_UID] = cloud_uid
+                            device_configs[mac] = moved
                         local_devices.pop(mac)
                         moved_any = True
 

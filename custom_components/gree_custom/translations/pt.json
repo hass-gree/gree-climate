@@ -359,6 +359,9 @@
         "turbo_availability": {
             "message": "A função Turbo só está disponível nos modos de Arrefecer ou Aquecer"
         },
+        "auto_target_temperature": {
+            "message": "No modo Automático, a unidade usa a sua própria temperatura alvo. Mude para outro modo para definir uma."
+        },
         "remove_vrf_controller": {
             "message": "Este é um controlador VRF. Elimine primeiro as respetivas subunidades e o controlador será eliminado automaticamente."
         },

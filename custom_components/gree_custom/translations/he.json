@@ -416,6 +416,9 @@
         "turbo_availability": {
             "message": "מצב טורבו זמין רק במצבי קירור וחימום."
         },
+        "auto_target_temperature": {
+            "message": "במצב אוטומטי היחידה משתמשת בטמפרטורת היעד שלה. עברו למצב אחר כדי להגדיר טמפרטורת יעד."
+        },
         "entity_unavailable": {
             "message": "הישות אינה זמינה."
         },
