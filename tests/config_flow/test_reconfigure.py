@@ -485,6 +485,53 @@ async def test_local_only_entry_never_logs_in(
     gree.assert_only_entry_connections()
 
 
+async def test_local_only_rediscover_adds_a_new_unit(
+    hass: HomeAssistant, gree: GreeEnv
+) -> None:
+    """A unit that rediscover finds is added to the local-only entry.
+
+    Issue 692: B was not found at the first setup. Rediscover finds it, and
+    it is only in the entry after Save changes and reload. Closing the flow before
+    that leaves the entry as it was.
+    """
+    host_a = await gree.start_udp(gree.devices[MAC_A])
+    host_b = await gree.start_udp(gree.devices[MAC_B])
+    entry = await add_entry(hass, ["local"], [MAC_A], [host_a])
+    assert set(entry.data[CONF_DEVICES]) == {MAC_A}
+
+    async def rediscover_b() -> dict:
+        result = await start_reconfigure(hass, entry)
+        result = await choose(hass, result, "rediscover")
+        assert result["step_id"] == "local_add"
+        result = await submit(hass, result, **{CONF_EXTRA_SCAN_HOSTS: [host_a, host_b]})
+        assert result["step_id"] == "device_picker"
+        assert picker_options(result) == [MAC_B]
+        result = await submit(hass, result, **{CONF_DEVICES: [MAC_B]})
+        while result["type"] is FlowResultType.FORM:
+            result = await submit(hass, result)
+        assert result["type"] is FlowResultType.MENU
+        return result
+
+    # Closing the flow at the menu drops the found unit
+    result = await rediscover_b()
+    hass.config_entries.flow.async_abort(result["flow_id"])
+    await hass.async_block_till_done()
+    assert set(entry.data[CONF_DEVICES]) == {MAC_A}
+
+    # Save changes and reload adds it and sets it up
+    result = await rediscover_b()
+    result = await choose(hass, result, "finish")
+    await hass.async_block_till_done()
+
+    assert result["reason"] == "reconfigure_successful"
+    assert set(entry.data[CONF_DEVICES]) == {MAC_A, MAC_B}
+    assert entry.state is ConfigEntryState.LOADED
+    assert set(entry.runtime_data) == {MAC_A, MAC_B}
+    assert registry_device(hass, entry, MAC_B) is not None
+    assert not gree.cloud.requests
+    gree.assert_only_entry_connections()
+
+
 async def test_vrf_host_change_moves_every_sub_unit(
     hass: HomeAssistant, gree: GreeEnv
 ) -> None:

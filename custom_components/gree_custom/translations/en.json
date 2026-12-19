@@ -130,12 +130,12 @@
             },
             "reconfigure": {
                 "title": "Reconfigure Devices",
-                "description": "This entry has {device_cnt} device(s). Pick what to do. Your changes are saved when you choose Save and reload.",
+                "description": "This entry has {device_cnt} device(s). Pick what to do.\n\n**Nothing is saved yet.** Your changes are only kept when you choose **Save changes and reload**. If you close this dialog before that, all changes are lost, also devices you just added.",
                 "menu_options": {
                     "edit_device": "Edit a device",
                     "rediscover": "Look for devices again",
                     "remove_devices": "Remove devices",
-                    "finish": "Save and reload"
+                    "finish": "Save changes and reload"
                 }
             },
             "rediscover": {
@@ -154,7 +154,7 @@
             },
             "no_new_devices": {
                 "title": "No New Devices",
-                "description": "No new devices or new connections were found. The IP addresses of the devices that were found are updated.\n\nSubmit to go back to the menu. Your changes are saved when you choose Save and reload."
+                "description": "No new devices or new connections were found. The IP addresses of the devices that were found are updated.\n\nSubmit to go back to the menu. Your changes are only kept when you choose **Save changes and reload** there."
             },
             "remove_devices": {
                 "title": "Remove Devices",
