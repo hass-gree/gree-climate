@@ -25,7 +25,7 @@ from types import TracebackType
 from typing import TYPE_CHECKING, Any, NamedTuple, Self, override
 
 from aiogree.helpers import gree_encrypt_pack
-from aiomqtt.exceptions import MqttConnectError
+from aiomqtt.exceptions import MqttConnectError, MqttError
 from paho.mqtt.packettypes import PacketTypes
 from paho.mqtt.reasoncodes import ReasonCode
 
@@ -43,6 +43,10 @@ def connack_reason(name: str) -> ReasonCode:
     (code 134), so that is what aiomqtt puts in `MqttConnectError.rc`.
     """
     return ReasonCode(PacketTypes.CONNACK, name)
+
+
+# Put in the message queue to end the stream, as a lost link does.
+_LINK_LOST = object()
 
 
 class FakeMqttMessage:
@@ -69,7 +73,7 @@ class FakeMqttClient:
         self.entered = False
         self.exited = False
 
-        self._queue: asyncio.Queue[FakeMqttMessage] = asyncio.Queue()
+        self._queue: asyncio.Queue[FakeMqttMessage | object] = asyncio.Queue()
         FakeMqttClient.instances.append(self)
 
     async def __aenter__(self) -> Self:
@@ -102,6 +106,13 @@ class FakeMqttClient:
         """Hand a message to the receive loop, as a broker would."""
         self._queue.put_nowait(FakeMqttMessage(topic, payload))
 
+    def drop(self) -> None:
+        """Break the link, as a network outage does.
+
+        aiomqtt then ends the message stream with an MqttError.
+        """
+        self._queue.put_nowait(_LINK_LOST)
+
     @property
     def messages(self) -> FakeMqttMessages:
         """The stream the transport reads in its receive loop."""
@@ -111,7 +122,7 @@ class FakeMqttClient:
 class FakeMqttMessages:
     """An endless stream of messages, like the aiomqtt one."""
 
-    def __init__(self, queue: asyncio.Queue[FakeMqttMessage]) -> None:
+    def __init__(self, queue: asyncio.Queue[FakeMqttMessage | object]) -> None:
         """Read from this queue."""
         self._queue = queue
 
@@ -121,7 +132,10 @@ class FakeMqttMessages:
 
     async def __anext__(self) -> FakeMqttMessage:
         """Wait for the next message."""
-        return await self._queue.get()
+        message = await self._queue.get()
+        if not isinstance(message, FakeMqttMessage):
+            raise MqttError("Disconnected during message iteration")
+        return message
 
 
 class ExtraReply(NamedTuple):

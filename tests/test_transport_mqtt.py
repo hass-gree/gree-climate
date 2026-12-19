@@ -13,16 +13,18 @@ does with a status the device pushes on its own.
 import asyncio
 from collections.abc import AsyncIterator, Callable
 import json
-from typing import Any
+import logging
+from typing import Any, Self, override
 
 from aiogree import transport_mqtt
 from aiogree.api import gree_try_bind
 from aiogree.cipher import CipherBase, EncryptionVersion, get_cipher
 from aiogree.cloud_api import GreeRegion
-from aiogree.errors import GreeBindingError, GreeRuntimeError
+from aiogree.errors import GreeBindingError, GreeConnectionError, GreeRuntimeError
 from aiogree.helpers import gree_decrypt_pack, gree_encrypt_pack
 from aiogree.transport import make_reply_check
 from aiogree.transport_mqtt import MQTT_SERVERS, GreeMqttTransport
+from aiomqtt.exceptions import MqttError
 import pytest
 
 from .conftest import RecordingHandler
@@ -979,3 +981,345 @@ def test_the_transport_names_itself_by_account_and_region(
 ) -> None:
     """Log lines carry this, so it has to say which account and region."""
     assert str(transport) == "MQTT(4242, EU)"
+
+
+@pytest.fixture
+def fast_reconnect(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Reconnect after a few milliseconds, so a test does not wait a second."""
+    monkeypatch.setattr(transport_mqtt, "_RECONNECT_DELAY_MIN", 0.01)
+    monkeypatch.setattr(transport_mqtt, "_RECONNECT_DELAY_MAX", 0.02)
+
+
+@pytest.fixture
+def slow_reconnect(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Wait long before a reconnect, so a test sees the link while it is down."""
+    monkeypatch.setattr(transport_mqtt, "_RECONNECT_DELAY_MIN", 60.0)
+
+
+@pytest.mark.usefixtures("fast_reconnect")
+async def test_a_lost_link_reconnects_and_follows_the_topics_again(
+    transport: GreeMqttTransport,
+) -> None:
+    """After a network outage, the devices work again without a reload."""
+    await add(transport)
+    first = broker()
+
+    first.drop()
+    await settle()
+
+    assert len(FakeMqttClient.instances) == 2
+    assert first.exited
+    assert broker().entered
+    assert broker().subscriptions == [
+        f"response/{MAC}/#",
+        f"status/{MAC}/#",
+        f"connect/{MAC}",
+    ]
+
+    task = asyncio.ensure_future(transport.request(MAC, '{"t":"status"}'))
+    await settle()
+    broker().deliver(f"response/{MAC}", '{"t":"dat"}')
+
+    assert await task == '{"t":"dat"}'
+    assert broker().published == [(f"request/{MAC}", '{"t":"status"}')]
+
+
+@pytest.mark.usefixtures("slow_reconnect")
+async def test_a_lost_link_fails_the_waiting_request(
+    transport: GreeMqttTransport,
+) -> None:
+    """A request must not wait the whole timeout for a link that is gone."""
+    await add(transport)
+    task = asyncio.ensure_future(transport.request(MAC, '{"t":"status"}', timeout=5))
+    await settle()
+
+    broker().drop()
+
+    with pytest.raises(GreeConnectionError):
+        await asyncio.wait_for(task, timeout=1)
+
+
+@pytest.mark.usefixtures("slow_reconnect")
+async def test_a_request_while_the_link_is_down_is_refused(
+    transport: GreeMqttTransport,
+) -> None:
+    """A connection error marks the device unavailable until the link is back."""
+    await add(transport)
+    broker().drop()
+    await settle()
+
+    with pytest.raises(GreeConnectionError):
+        await transport.request(MAC, '{"t":"status"}')
+
+
+@pytest.mark.usefixtures("fast_reconnect")
+async def test_a_failed_reconnect_tries_again(
+    transport: GreeMqttTransport, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The network may still be down at the first tries."""
+    await add(transport)
+    failures = 3
+
+    class FlakyClient(FakeMqttClient):
+        """Refuses the first connects, as a broker that cannot be reached."""
+
+        @override
+        async def __aenter__(self) -> Self:
+            nonlocal failures
+            if failures:
+                failures -= 1
+                raise MqttError("[Errno -3] Temporary failure in name resolution")
+            return await super().__aenter__()
+
+    monkeypatch.setattr(transport_mqtt.aiomqtt, "Client", FlakyClient)
+    broker().drop()
+    await asyncio.sleep(0.2)
+
+    assert failures == 0
+    assert broker().entered
+    assert broker().subscriptions == [
+        f"response/{MAC}/#",
+        f"status/{MAC}/#",
+        f"connect/{MAC}",
+    ]
+
+
+@pytest.mark.usefixtures("fast_reconnect")
+async def test_a_pushed_status_arrives_after_a_reconnect(
+    transport: GreeMqttTransport,
+) -> None:
+    """The listeners stay registered across the new connection."""
+    seen: list[str] = []
+    await transport.add_device(
+        mac_addr=MAC,
+        mac_addr_controller=MAC,
+        listener=lambda topic, payload: seen.append(topic),
+    )
+    broker().drop()
+    await settle()
+
+    broker().deliver(f"status/{MAC}/1", json.dumps({"t": "pack"}))
+    await settle()
+
+    assert seen == [f"status/{MAC}/1"]
+
+
+@pytest.mark.usefixtures("slow_reconnect")
+async def test_a_disconnect_stops_the_reconnect(
+    transport: GreeMqttTransport,
+) -> None:
+    """An unloaded entry must not connect again in the background."""
+    await add(transport)
+    broker().drop()
+    await settle()
+
+    await transport.disconnect()
+    await asyncio.sleep(0.05)
+
+    assert len(FakeMqttClient.instances) == 1
+    with pytest.raises(GreeRuntimeError, match="Transport not connected"):
+        await transport.request(MAC, '{"t":"status"}')
+
+
+@pytest.mark.usefixtures("slow_reconnect")
+async def test_the_last_device_can_go_while_the_link_is_down(
+    transport: GreeMqttTransport,
+) -> None:
+    """Unloading during an outage closes the transport without an error."""
+    await add(transport)
+    broker().drop()
+    await settle()
+
+    await transport.remove_device(mac_addr=MAC, mac_addr_controller=MAC)
+    await asyncio.sleep(0.05)
+
+    assert not broker().unsubscriptions
+    assert len(FakeMqttClient.instances) == 1
+    with pytest.raises(GreeRuntimeError, match="Transport not connected"):
+        await transport.request(MAC, '{"t":"status"}')
+
+
+async def test_the_reconnect_wait_grows_when_the_link_drops_at_once(
+    transport: GreeMqttTransport, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A broker that accepts and drops at once must not get a connect each second.
+
+    Only a response shows that the link works and sets the wait back.
+    """
+    monkeypatch.setattr(transport_mqtt, "_RECONNECT_DELAY_MIN", 0.01)
+    monkeypatch.setattr(transport_mqtt, "_RECONNECT_DELAY_MAX", 1.0)
+    await add(transport)
+
+    waits = []
+    for _ in range(3):
+        broker().drop()
+        await settle()
+        waits.append(transport._reconnect_delay)  # noqa: SLF001
+
+    assert waits == [0.02, 0.04, 0.08]
+
+    task = asyncio.ensure_future(transport.request(MAC, '{"t":"status"}'))
+    await settle()
+    broker().deliver(f"response/{MAC}", '{"t":"dat"}')
+    await task
+
+    assert transport._reconnect_delay == 0.0  # noqa: SLF001
+
+
+async def test_a_disconnect_right_after_the_link_broke_closes_the_client(
+    transport: GreeMqttTransport,
+) -> None:
+    """The error of the ended receive loop must not leave disconnect()."""
+    await add(transport)
+    client = broker()
+
+    client.drop()
+    # One turn of the loop: the receive loop ends, its done callback has not run.
+    await asyncio.sleep(0)
+    assert transport._receive_task is not None  # noqa: SLF001
+    assert transport._receive_task.done()  # noqa: SLF001
+
+    await transport.disconnect()
+
+    assert client.exited
+
+
+@pytest.mark.usefixtures("fast_reconnect")
+async def test_a_reconnect_that_keeps_failing_warns_once(
+    transport: GreeMqttTransport,
+    monkeypatch: pytest.MonkeyPatch,
+    gree_logs: RecordingHandler,
+) -> None:
+    """A refused token must show up in the log, not only at debug level."""
+    await add(transport)
+
+    class RefusingClient(FakeMqttClient):
+        """Refuses every connect, as a broker with a stale token."""
+
+        @override
+        async def __aenter__(self) -> Self:
+            raise MqttError("Bad user name or password")
+
+    monkeypatch.setattr(transport_mqtt.aiomqtt, "Client", RefusingClient)
+    broker().drop()
+    await asyncio.sleep(0.2)
+
+    warnings = [
+        record.getMessage()
+        for record in gree_logs.records
+        if record.levelno == logging.WARNING and "failed" in record.getMessage()
+    ]
+    assert len(warnings) == 1
+    assert "Bad user name or password" in warnings[0]
+
+
+@pytest.mark.usefixtures("fast_reconnect")
+async def test_a_reconnect_warns_when_the_wait_is_already_at_its_maximum(
+    transport: GreeMqttTransport,
+    monkeypatch: pytest.MonkeyPatch,
+    gree_logs: RecordingHandler,
+) -> None:
+    """Earlier drops with no response leave the wait at its maximum."""
+    await add(transport)
+
+    class RefusingClient(FakeMqttClient):
+        """Refuses every connect, as a broker with a stale token."""
+
+        @override
+        async def __aenter__(self) -> Self:
+            raise MqttError("Bad user name or password")
+
+    monkeypatch.setattr(transport_mqtt.aiomqtt, "Client", RefusingClient)
+    transport._reconnect_delay = transport_mqtt._RECONNECT_DELAY_MAX  # noqa: SLF001
+    broker().drop()
+    await asyncio.sleep(0.2)
+
+    warnings = [
+        record.getMessage()
+        for record in gree_logs.records
+        if record.levelno == logging.WARNING and "failed" in record.getMessage()
+    ]
+    assert len(warnings) == 1
+
+
+@pytest.mark.usefixtures("fast_reconnect")
+async def test_a_link_that_breaks_while_it_subscribes_again_reconnects(
+    transport: GreeMqttTransport,
+    monkeypatch: pytest.MonkeyPatch,
+    gree_logs: RecordingHandler,
+) -> None:
+    """The reconnect must not stop on a link that is already gone again."""
+    await add(transport)
+    breaks = 1
+
+    class BreakingClient(FakeMqttClient):
+        """Loses the link during the first subscribe after the outage."""
+
+        @override
+        async def subscribe(self, topic: str, qos: int = 0) -> None:
+            nonlocal breaks
+            await super().subscribe(topic, qos)
+            if breaks:
+                breaks -= 1
+                self.drop()
+                # Let the receive loop see the lost link.
+                await asyncio.sleep(0.01)
+
+    monkeypatch.setattr(transport_mqtt.aiomqtt, "Client", BreakingClient)
+    broker().drop()
+    await asyncio.sleep(0.2)
+
+    assert len(FakeMqttClient.instances) == 3
+    assert FakeMqttClient.instances[1].exited
+    assert broker().subscriptions == [
+        f"response/{MAC}/#",
+        f"status/{MAC}/#",
+        f"connect/{MAC}",
+    ]
+
+    task = asyncio.ensure_future(transport.request(MAC, '{"t":"status"}'))
+    await settle()
+    broker().deliver(f"response/{MAC}", '{"t":"dat"}')
+    assert await task == '{"t":"dat"}'
+
+    # The second break is part of the same outage.
+    lost = [
+        record
+        for record in gree_logs.records
+        if record.levelno == logging.WARNING
+        and "Lost the connection" in record.getMessage()
+    ]
+    assert len(lost) == 1
+
+
+@pytest.mark.usefixtures("fast_reconnect")
+async def test_a_request_before_the_topics_are_followed_again_is_refused(
+    transport: GreeMqttTransport, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Its response would get lost, so it must not wait the whole timeout."""
+    await add(transport)
+    subscribed = asyncio.Event()
+    go_on = asyncio.Event()
+
+    class SlowClient(FakeMqttClient):
+        """Holds the first subscribe after the outage."""
+
+        @override
+        async def subscribe(self, topic: str, qos: int = 0) -> None:
+            subscribed.set()
+            await go_on.wait()
+            await super().subscribe(topic, qos)
+
+    monkeypatch.setattr(transport_mqtt.aiomqtt, "Client", SlowClient)
+    broker().drop()
+    await asyncio.wait_for(subscribed.wait(), timeout=1)
+
+    with pytest.raises(GreeConnectionError):
+        await asyncio.wait_for(transport.request(MAC, '{"t":"status"}'), timeout=0.1)
+
+    go_on.set()
+    await settle()
+    task = asyncio.ensure_future(transport.request(MAC, '{"t":"status"}'))
+    await settle()
+    broker().deliver(f"response/{MAC}", '{"t":"dat"}')
+    assert await task == '{"t":"dat"}'

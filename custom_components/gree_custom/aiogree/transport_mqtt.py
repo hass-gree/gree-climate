@@ -14,7 +14,7 @@ from typing import override
 import aiomqtt
 
 from .cloud_api import GreeRegion
-from .errors import GreeRuntimeError
+from .errors import GreeConnectionError, GreeRuntimeError
 from .transport import GreeBaseTransport
 
 _LOGGER = logging.getLogger(__name__)
@@ -45,6 +45,13 @@ _COPY_WINDOW = 2.0
 # other response comes, the request takes the held one. See docs/protocol.md,
 # section Cloud.
 _SETTLE_DELAY = 0.8
+# After the connection to the broker is lost, the transport waits this many
+# seconds before it tries again. The wait doubles after each try, up to
+# _RECONNECT_DELAY_MAX, also after a try that connected: a broker may accept
+# the connect and drop the link at once. Only a response to a request sets the
+# wait back to _RECONNECT_DELAY_MIN.
+_RECONNECT_DELAY_MIN = 1.0
+_RECONNECT_DELAY_MAX = 60.0
 
 
 @dataclass(slots=True)
@@ -112,9 +119,16 @@ class GreeMqttTransport(GreeBaseTransport):
         self._cid = str(random.randint(1_000_000_000, 9_999_999_999))
 
         self._client: aiomqtt.Client | None = None
+        # True from connect() to disconnect(), also while the link is down.
         self._connected = False
+        # True while the client has a working link to the broker.
+        self._link_up = False
 
         self._receive_task: asyncio.Task | None = None
+        # Runs while the link is down, until a new link is up.
+        self._reconnect_task: asyncio.Task[None] | None = None
+        # The wait before the next reconnect try. 0 means _RECONNECT_DELAY_MIN.
+        self._reconnect_delay = 0.0
 
         # One lock and one pending request per controller MAC, in lowercase.
         # Requests to different controllers run in parallel. Requests to one
@@ -139,13 +153,21 @@ class GreeMqttTransport(GreeBaseTransport):
         if self._connected:
             return
 
+        await self._open_link()
+        self._link_up = True
+        self._connected = True
+
+        _LOGGER.debug("Connected to MQTT broker %s:%d", self._region.value, self._port)
+
+    async def _open_link(self) -> None:
+        """Connect a new client to the broker and start to receive."""
         # Create TLS context for secure connection
         tls_context = ssl.create_default_context()
         # Allow self-signed certificates (Gree broker uses custom cert)
         tls_context.check_hostname = False
         tls_context.verify_mode = ssl.CERT_NONE
 
-        self._client = aiomqtt.Client(
+        client = aiomqtt.Client(
             hostname=MQTT_SERVERS[self._region],
             port=self._port,
             username=self._user_id,
@@ -157,78 +179,177 @@ class GreeMqttTransport(GreeBaseTransport):
             timeout=self._timeout,
         )
 
-        await self._client.__aenter__()  # pylint: disable=unnecessary-dunder-call
-        self._connected = True
+        await client.__aenter__()  # pylint: disable=unnecessary-dunder-call
+        self._client = client
 
         # Create receiving task
-        self._receive_task = asyncio.create_task(self._receive_loop())
+        self._receive_task = asyncio.create_task(self._receive_loop(client))
         self._receive_task.add_done_callback(self._receive_task_done)
 
-        _LOGGER.debug("Connected to MQTT broker %s:%d", self._region.value, self._port)
+    async def _close_link(self) -> None:
+        """Stop receiving and close the client, if there is one."""
+        self._link_up = False
+
+        if self._receive_task:
+            # Removed first: this stop is wanted, so it must not reconnect.
+            self._receive_task.remove_done_callback(self._receive_task_done)
+            self._receive_task.cancel()
+
+            # The loop may already have ended with the error of the lost
+            # link. Its result is not needed.
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await self._receive_task
+
+            self._receive_task = None
+
+        client, self._client = self._client, None
+        if client is None:
+            return
+
+        try:
+            await client.__aexit__(None, None, None)  # pylint: disable=unnecessary-dunder-call
+        except Exception:
+            # A lost link often fails to close. Nothing is left to clean up.
+            _LOGGER.debug("Error closing MQTT client", exc_info=True)
 
     @override
     async def disconnect(self) -> None:
-        if not self._connected or not self._client:
+        if not self._connected:
             return
 
-        # Close MQTT client
-        try:
-            await self._client.__aexit__(None, None, None)  # pylint: disable=unnecessary-dunder-call
-        except Exception:
-            _LOGGER.exception("Error closing MQTT client")
-        finally:
-            self._client = None
+        self._connected = False
 
-        # Clear receive task
-        if self._receive_task:
-            self._receive_task.cancel()
+        if self._reconnect_task:
+            self._reconnect_task.cancel()
 
             with contextlib.suppress(asyncio.CancelledError):
-                await self._receive_task
+                await self._reconnect_task
 
-            self._receive_task.remove_done_callback(self._receive_task_done)
-            self._receive_task = None
+            self._reconnect_task = None
+
+        await self._close_link()
 
         # No timer may take a held response after this.
         for pending in self._pending.values():
             pending.cancel_settle_timer()
         self._pending.clear()
         self._recent_replies.clear()
+        self._reconnect_delay = 0.0
 
-        self._connected = False
         _LOGGER.debug("Disconnected from MQTT broker")
+
+    def _link_lost(self) -> None:
+        """Fail the waiting requests and start to reconnect.
+
+        The receive loop ends when the link to the broker breaks, for example
+        after a short network outage. The client cannot be used after that, so
+        a new client connects and follows the topics of every controller
+        again. See docs/protocol.md, section Cloud.
+        """
+        self._link_up = False
+        # A link that breaks again during a reconnect is part of the same
+        # outage, so it gets no new warning.
+        _LOGGER.log(
+            logging.WARNING if self._reconnect_task is None else logging.DEBUG,
+            "Lost the connection to the MQTT broker %s, reconnecting",
+            self._region.value,
+        )
+
+        error = GreeConnectionError("MQTT connection lost")
+        for pending in self._pending.values():
+            pending.cancel_settle_timer()
+            if not pending.future.done():
+                pending.future.set_exception(error)
+        self._recent_replies.clear()
+
+        if self._reconnect_task is None:
+            self._reconnect_task = asyncio.create_task(self._reconnect_loop())
+
+    async def _reconnect_loop(self) -> None:
+        """Try to connect again until it works or the transport disconnects."""
+        try:
+            await self._close_link()
+
+            warned = False
+            while True:
+                delay = max(self._reconnect_delay, _RECONNECT_DELAY_MIN)
+                self._reconnect_delay = min(delay * 2, _RECONNECT_DELAY_MAX)
+                await asyncio.sleep(delay)
+                try:
+                    await self._reopen_link()
+                except Exception as err:  # noqa: BLE001
+                    await self._close_link()
+                    # One warning once the wait is at its maximum, so a user
+                    # sees why the devices stay unavailable. The wait may
+                    # already be there from earlier drops.
+                    warn = not warned and self._reconnect_delay >= _RECONNECT_DELAY_MAX
+                    warned = warned or warn
+                    _LOGGER.log(
+                        logging.WARNING if warn else logging.DEBUG,
+                        "Reconnect to the MQTT broker %s failed, next try in "
+                        "%.0f s: %s",
+                        self._region.value,
+                        self._reconnect_delay,
+                        err,
+                    )
+                    continue
+
+                _LOGGER.warning("Reconnected to the MQTT broker %s", self._region.value)
+                return
+        finally:
+            if self._reconnect_task is asyncio.current_task():
+                self._reconnect_task = None
+
+    async def _reopen_link(self) -> None:
+        """Open a new link and follow the topics of every controller again.
+
+        The link counts as up only after the subscribes. A request before
+        that would get no response, because the new session has no topics.
+        """
+        await self._open_link()
+        for mac_controller in list(self.connections):
+            await self._follow_topics(mac_controller)
+
+        # The new link may break again before this point. Its receive loop
+        # then ended and cleared the task, but no new reconnect started.
+        if self._receive_task is None:
+            raise GreeConnectionError("MQTT connection lost again")
+
+        self._link_up = True
 
     @override
     async def _subscribe(self, mac_controller: str) -> None:
         await self.connect()
 
-        if not self._connected or not self._client:
-            raise GreeRuntimeError("MQTT transport not connected")
+        if not self._link_up or not self._client:
+            raise GreeConnectionError("MQTT transport not connected")
 
         if mac_controller not in self.connections:
-            topics = [
-                f"response/{mac_controller}/#",
-                f"status/{mac_controller}/#",
-                f"connect/{mac_controller}",
-            ]
+            await self._follow_topics(mac_controller)
 
-            for topic in topics:
-                await self._client.subscribe(topic, qos=1)
-                _LOGGER.debug("Subscribed to topic: %s", topic)
+    async def _follow_topics(self, mac_controller: str) -> None:
+        """Subscribe to the topics of one controller."""
+        if not self._client:
+            raise GreeConnectionError("MQTT transport not connected")
+
+        for topic in _controller_topics(mac_controller):
+            await self._client.subscribe(topic, qos=1)
+            _LOGGER.debug("Subscribed to topic: %s", topic)
 
     @override
     async def _unsubscribe(self, mac_controller: str) -> None:
-        if not self._connected or not self._client:
+        if not self._connected:
             raise GreeRuntimeError("MQTT transport not connected")
 
-        if len(self.get_controller_connected_devices(mac_controller)) == 0:
-            topics = [
-                f"response/{mac_controller}/#",
-                f"status/{mac_controller}/#",
-                f"connect/{mac_controller}",
-            ]
-
-            for topic in topics:
+        # While the link is down there is nothing to unsubscribe from. The
+        # controller is no longer in connections, so a reconnect does not
+        # follow its topics again.
+        if (
+            self._link_up
+            and self._client
+            and len(self.get_controller_connected_devices(mac_controller)) == 0
+        ):
+            for topic in _controller_topics(mac_controller):
                 await self._client.unsubscribe(topic)
                 _LOGGER.debug("Unsubscribed from topic: %s", topic)
 
@@ -270,11 +391,19 @@ class GreeMqttTransport(GreeBaseTransport):
         the same reply again. See docs/protocol.md, section Cloud.
         """
 
-        if not self._connected or not self._client:
+        if not self._connected:
             raise GreeRuntimeError("Transport not connected")
 
         controller = mac_controller.lower()
         async with self._request_locks[controller]:
+            # Checked under the lock: the link may have broken while this
+            # request waited for the one before it.
+            client = self._client
+            if not self._link_up or client is None:
+                raise GreeConnectionError(
+                    "MQTT connection lost, waiting for the reconnect"
+                )
+
             future: asyncio.Future[str] = asyncio.get_running_loop().create_future()
             pending = _PendingRequest(
                 future, _response_topics(mac_controller, mac_device), is_reply
@@ -282,7 +411,7 @@ class GreeMqttTransport(GreeBaseTransport):
             self._pending[controller] = pending
 
             try:
-                await self._client.publish(
+                await client.publish(
                     topic=f"request/{mac_controller}",
                     payload=json_str,
                     qos=1,
@@ -423,6 +552,8 @@ class GreeMqttTransport(GreeBaseTransport):
             return
 
         pending.future.set_result(payload)
+        # A response shows that the link works.
+        self._reconnect_delay = 0.0
 
         pack = _reply_pack(payload)
         if pack is not None:
@@ -430,7 +561,11 @@ class GreeMqttTransport(GreeBaseTransport):
             recent[pack] = asyncio.get_running_loop().time()
 
     def _receive_task_done(self, task: asyncio.Task[None]) -> None:
-        """Handle receive task completion."""
+        """Handle receive task completion.
+
+        _close_link() removes this callback before it stops the loop. So when
+        it runs, the loop stopped on its own: the link to the broker is lost.
+        """
         if task.cancelled():
             _LOGGER.debug("MQTT receive loop cancelled")
             return
@@ -444,13 +579,16 @@ class GreeMqttTransport(GreeBaseTransport):
         else:
             _LOGGER.debug("MQTT receive loop stopped normally")
 
-    async def _receive_loop(self) -> None:
+        if task is not self._receive_task or not self._connected:
+            return
+
+        self._receive_task = None
+        self._link_lost()
+
+    async def _receive_loop(self, client: aiomqtt.Client) -> None:
         """Receive MQTT messages."""
 
-        if not self._connected or not self._client:
-            raise GreeRuntimeError("Transport not connected.")
-
-        async for message in self._client.messages:
+        async for message in client.messages:
             topic = str(message.topic)
             payload = message.payload.decode()
 
@@ -495,6 +633,15 @@ def _reply_pack(payload: str) -> str | None:
         return None
 
     return pack if isinstance(pack, str) and pack else None
+
+
+def _controller_topics(mac_controller: str) -> list[str]:
+    """Return the topics the transport follows for one controller."""
+    return [
+        f"response/{mac_controller}/#",
+        f"status/{mac_controller}/#",
+        f"connect/{mac_controller}",
+    ]
 
 
 def _topic_segments(topic: str) -> tuple[str, ...]:

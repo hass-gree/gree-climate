@@ -312,12 +312,21 @@ async def async_setup_entry(hass: HomeAssistant, entry: GreeConfigEntry) -> bool
             raise ConfigEntryAuthFailed(
                 translation_domain=DOMAIN, translation_key="bad_credentials"
             ) from err
-        except GreeConnectionError:
+        except GreeConnectionError as err:
             if not await try_find_new_ip(hass, device, entry):
                 _LOGGER.exception("Error setting up device %s", unit.mac)
                 create_device_connection_issue(
                     hass, entry.entry_id, unit.mac, unit.name
                 )
+                # The MQTT link dropped during setup. Try the setup again, as
+                # for any other cloud error. The transport is closed first, so
+                # it does not reconnect next to the one of the next try. As in
+                # an unload, the devices set up so far unbind before that.
+                if isinstance(device.transport, GreeMqttTransport):
+                    for coordinator in bound.values():
+                        await coordinator.async_shutdown()
+                    await async_disconnect_transports([mqtt_transport])
+                    raise ConfigEntryNotReady from err
             return None
         except Exception as err:
             _LOGGER.exception("Error setting up device %s", unit.mac)

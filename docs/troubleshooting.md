@@ -75,6 +75,8 @@ Sometimes the Gree server stops accepting the stored token. Why is not known: it
 
 If this happens often, use a separate Gree account for Home Assistant, if your devices can be shared with a second account. Then a login by the integration does not log out your app. See [Gree account](configuration.md#gree-account).
 
+**Cloud devices go unavailable after a network outage.** They come back on their own. When the connection to the Gree cloud breaks, the log shows the warning `Lost the connection to the MQTT broker`. The integration then connects again, first after 1 second and then less often, up to once a minute. When it works, the log shows `Reconnected to the MQTT broker`. If it still fails after 1 to 2 minutes, the log shows one warning `Reconnect to the MQTT broker ... failed` with the error. If that error says the user name or password is bad, the server no longer accepts the token. Reload the entry: it then logs in again, as described above.
+
 **A setting jumps back after a few seconds.** After a change, the integration shows the new value for up to 8 seconds while the device still reports the old one. A VRF controller does this for a few seconds after every change. If the device still reports the old value after 8 seconds, it did not take the change, and the old value is shown again. Check that the setting is allowed in the current mode.
 
 **Not every indoor unit of a VRF system is found.** The controller is asked for its units in three ways, because WiFi modules differ. Turn on [debug logging](#enable-debug-logging) and run the discovery again. The line `Sub-device list per form` shows how many units each way returned. Attach it to an issue.

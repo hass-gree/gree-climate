@@ -14,6 +14,7 @@ from typing import Any
 from aiomqtt.exceptions import MqttConnectError, MqttError
 import pytest
 
+from custom_components.gree_custom.aiogree import transport_mqtt
 from custom_components.gree_custom.aiogree.transport_mqtt import GreeMqttTransport
 from custom_components.gree_custom.aiogree.transport_udp import GreeUdpTransport
 from custom_components.gree_custom.config_schema import CONFIG_SCHEMA
@@ -62,7 +63,7 @@ from tests.config_flow.conftest import (
 from tests.conftest import RecordingHandler
 from tests.fakes.cloud import TOKEN, USER_ID
 from tests.fakes.device import FakeGreeDevice
-from tests.fakes.mqtt import connack_reason
+from tests.fakes.mqtt import BrokerClient, connack_reason
 from tests.fakes.vrf import GATEWAY_MAC, FakeVrfGateway, sub_device_macs
 
 # A unit that only the YAML knows.
@@ -622,3 +623,43 @@ async def test_a_failed_first_refresh_closes_the_mqtt_transport(
     assert cloud_entry.state is ConfigEntryState.SETUP_RETRY
     assert not gree.open_mqtt()
     assert not gree.open_udp()
+
+
+async def test_a_lost_mqtt_link_during_setup_retries_the_setup(
+    hass: HomeAssistant,
+    gree: GreeEnv,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A cloud device must not be left out until a manual reload.
+
+    B is set up, then the link drops at the first request after the bind of
+    C. B unbinds before the transport closes, so the retry logs no errors
+    from its shutdown.
+    """
+    entry = await add_entry(hass, ["cloud"], [MAC_B, MAC_C])
+    publish = BrokerClient.publish
+    requests_c = 0
+
+    async def drop_after_the_bind_of_c(
+        self: BrokerClient, topic: str, payload: str, qos: int = 0
+    ) -> None:
+        nonlocal requests_c
+        if topic == f"request/{MAC_C}":
+            requests_c += 1
+            if requests_c == 2:
+                self.drop()
+                return
+        await publish(self, topic, payload, qos)
+
+    monkeypatch.setattr(transport_mqtt, "_RECONNECT_DELAY_MIN", 60.0)
+    monkeypatch.setattr(BrokerClient, "publish", drop_after_the_bind_of_c)
+    caplog.clear()
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert entry.state is ConfigEntryState.SETUP_RETRY
+    assert requests_c == 2
+    assert not gree.open_mqtt()
+    assert "never retrieved" not in caplog.text
+    assert "GreeBindingError" not in caplog.text

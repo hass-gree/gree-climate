@@ -188,7 +188,8 @@ async def try_find_new_ip(
     )
 
     if not device.transport or not isinstance(device.transport, GreeUdpTransport):
-        _LOGGER.error("Can't find the IP of a device that is not local")
+        # Expected for a cloud device while its MQTT link is down.
+        _LOGGER.debug("Can't find the IP of a device that is not local")
         return False
 
     previous_ip = device.transport.ip_addr
