@@ -297,6 +297,35 @@ async def test_rediscover_refreshes_the_uid_of_a_configured_device(
     gree.assert_only_entry_connections()
 
 
+async def test_rediscover_keeps_a_local_only_device_without_the_account_uid(
+    hass: HomeAssistant, gree: GreeEnv
+) -> None:
+    """A local-only unit in a cloud entry keeps its uid 0 on refresh.
+
+    The account lists no device, so the LAN scan adds A over UDP only. It is
+    not in the account, so the account uid must not be written to it.
+    """
+    gree.cloud.devices_per_home[1] = []
+    host_a = await gree.start_udp(gree.devices[MAC_A])
+    entry = await add_entry(hass, ["cloud", "local"], [MAC_A], [host_a])
+    assert connection(entry, MAC_A)[CONF_UID] == 0
+    gree.reset_counts()
+
+    result = await start_reconfigure(hass, entry)
+    result = await choose(hass, result, "rediscover")
+    result = await submit(hass, result, include_local=True)
+    result = await submit(hass, result)
+    result = await submit(hass, result, **{CONF_EXTRA_SCAN_HOSTS: [host_a]})
+    assert result["step_id"] == "no_new_devices"
+    result = await submit(hass, result)
+    result = await choose(hass, result, "finish")
+    assert result["reason"] == "reconfigure_successful"
+    await hass.async_block_till_done()
+
+    assert connection(entry, MAC_A)[CONF_UID] == 0
+    gree.assert_only_entry_connections()
+
+
 async def test_rediscover_without_new_units_keeps_the_pending_edit(
     hass: HomeAssistant, gree: GreeEnv, cloud_entry: ConfigEntry
 ) -> None:

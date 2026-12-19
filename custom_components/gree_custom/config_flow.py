@@ -1021,9 +1021,9 @@ class SetupConfigFlow(ConfigFlow, domain=DOMAIN):
         A device is new when it is not in the pending devices, or when
         discovery found a connection it lacks (see `_adds_connection`). The
         other configured devices get their host and controller MACs refreshed,
-        and the account uid replaces one left at 0 by an older migration, like
-        the DHCP step, without a form and without a bind. Rediscover never
-        removes a device.
+        and a cloud device keeps the account uid when it has none or one left
+        at 0 by an older migration, like the DHCP step, without a form and
+        without a bind. Rediscover never removes a device.
         """
         pending: dict[str, Any] = self._pending_devices or {}
         new_devices: dict[str, GreeDiscoveredDevice] = {}
@@ -1036,7 +1036,11 @@ class SetupConfigFlow(ConfigFlow, domain=DOMAIN):
             else:
                 connection = dev_conf.setdefault(CONF_DEVICE_CONNECTION, {})
                 _apply_discovery_info(d, connection)
-                if cloud_uid is not None:
+                if (
+                    cloud_uid is not None
+                    and d.mac_controller_mqtt
+                    and not connection.get(CONF_UID)
+                ):
                     connection[CONF_UID] = cloud_uid
 
         self._discovered_devices = new_devices
@@ -1280,7 +1284,11 @@ class SetupConfigFlow(ConfigFlow, domain=DOMAIN):
                 default = copy.deepcopy(pending_connection)
                 _apply_discovery_info(d, default)
                 cloud_uid = (self._config_data.get(CONF_CLOUD) or {}).get(CONF_UID)
-                if cloud_uid is not None:
+                if (
+                    cloud_uid is not None
+                    and d.mac_controller_mqtt
+                    and not default.get(CONF_UID)
+                ):
                     default[CONF_UID] = cloud_uid
 
         defaults = (
