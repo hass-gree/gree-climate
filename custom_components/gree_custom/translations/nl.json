@@ -130,12 +130,12 @@
             },
             "reconfigure": {
                 "title": "Apparaten opnieuw configureren",
-                "description": "Deze entry heeft {device_cnt} apparaat/apparaten. Kies wat je wilt doen. Je wijzigingen worden opgeslagen als je Opslaan en herladen kiest.",
+                "description": "Deze entry heeft {device_cnt} apparaat/apparaten. Kies wat je wilt doen.\n\n**Er is nog niets opgeslagen.** Je wijzigingen blijven alleen bewaard als je **Wijzigingen opslaan en herladen** kiest. Sluit je dit venster eerder, dan gaan alle wijzigingen verloren, ook apparaten die je net hebt toegevoegd.",
                 "menu_options": {
                     "edit_device": "Een apparaat bewerken",
                     "rediscover": "Opnieuw naar apparaten zoeken",
                     "remove_devices": "Apparaten verwijderen",
-                    "finish": "Opslaan en herladen"
+                    "finish": "Wijzigingen opslaan en herladen"
                 }
             },
             "rediscover": {
@@ -154,7 +154,7 @@
             },
             "no_new_devices": {
                 "title": "Geen nieuwe apparaten",
-                "description": "Er zijn geen nieuwe apparaten of nieuwe verbindingen gevonden. De IP-adressen van de gevonden apparaten zijn bijgewerkt.\n\nVerzend om terug te gaan naar het menu. Je wijzigingen worden opgeslagen als je Opslaan en herladen kiest."
+                "description": "Er zijn geen nieuwe apparaten of nieuwe verbindingen gevonden. De IP-adressen van de gevonden apparaten zijn bijgewerkt.\n\nVerzend om terug te gaan naar het menu. Je wijzigingen blijven alleen bewaard als je daar **Wijzigingen opslaan en herladen** kiest."
             },
             "remove_devices": {
                 "title": "Apparaten verwijderen",
