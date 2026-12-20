@@ -11,5 +11,11 @@
 # Home Assistant 2026.10.
 pytest-homeassistant==2026.11.1
 
+# Home Assistant needs habluetooth>=4.0 with no upper bound, so pip takes
+# the newest. habluetooth 10.0.0 removed habluetooth.util.recover_adapter,
+# which a fixture of pytest-homeassistant 2026.11.1 patches, so every test
+# fails. Lift the bound together with the pytest-homeassistant bump.
+habluetooth<10
+
 # Same version as lint.yml. A new Ruff release can add or change rules.
 ruff==0.17.0
