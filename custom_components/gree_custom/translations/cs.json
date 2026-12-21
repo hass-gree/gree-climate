@@ -279,6 +279,9 @@
       },
       "outdoor_coil_temperature": {
         "name": "Teplota výměníku venkovní jednotky"
+      },
+      "energy": {
+        "name": "Energie"
       }
     },
     "binary_sensor": {
@@ -412,6 +415,9 @@
   "exceptions": {
     "turbo_availability": {
       "message": "Režim Turbo je dostupný pouze v režimech Chlazení a Topení."
+    },
+    "auto_target_temperature": {
+      "message": "V režimu Automaticky používá jednotka vlastní cílovou teplotu. Chcete-li ji nastavit, přepněte na jiný režim."
     },
     "entity_unavailable": {
       "message": "Entita není dostupná."
