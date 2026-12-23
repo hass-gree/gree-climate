@@ -114,6 +114,7 @@
                     "swing_horizontal_modes": "Horizontale Swing-Modi",
                     "features": "Gerätefunktionen und Modi",
                     "half_degrees": "Halbe Grad °C verwenden",
+                    "room_temperature_column": "Raumtemperatur aus",
                     "external_temperature_sensor": "Externer Temperatursensor",
                     "external_humidity_sensor": "Externer Feuchtigkeitssensor",
                     "restore_states": "Entitäten wiederherstellen",
@@ -125,7 +126,8 @@
                     "external_humidity_sensor": "Wenn gesetzt, ersetzt er den eingebauten Feuchtigkeitssensor des Klimageräts für die Daten der Klima-Entität",
                     "restore_states": "Wenn aktiviert, wird das Gerät beim Start der Integration mit den vorherigen Zuständen der Integration überschrieben, statt den aktuellen Gerätezustand zu verwenden.",
                     "setpoint_memory": "Wenn aktiviert, wird die Zieltemperatur jedes Modus gespeichert und wieder gesetzt, wenn der Modus aus Home Assistant gewechselt wird. Beim Klimagerät eines Zonen-Controllers gilt dies für alle Zonen, wie beim Wandbedienteil. Im Modus Auto behält ein Gerät seine eigene Einstellung.",
-                    "half_degrees": "Die Zieltemperatur in Schritten von 0,5 °C einstellen. Aktivieren Sie dies nur, wenn die Fernbedienung des Geräts oder die Gree-App halbe Grad einstellen kann. Manche Geräte antworten auf TemRec, StFahFlg, Add0.5 oder Add0.1 und speichern ein halbes Grad, laufen aber trotzdem mit dem ganzen Grad: Home Assistant zeigt dann 22,5, während das Gerät mit 22 läuft. Fahrenheit ist immer in ganzen Grad."
+                    "half_degrees": "Die Zieltemperatur in Schritten von 0,5 °C einstellen. Aktivieren Sie dies nur, wenn die Fernbedienung des Geräts oder die Gree-App halbe Grad einstellen kann. Manche Geräte antworten auf TemRec, StFahFlg, Add0.5 oder Add0.1 und speichern ein halbes Grad, laufen aber trotzdem mit dem ganzen Grad: Home Assistant zeigt dann 22,5, während das Gerät mit 22 läuft. Fahrenheit ist immer in ganzen Grad.",
+                    "room_temperature_column": "Das Gerät liefert zwei Raumtemperaturen. Automatisch nimmt TemSen, den Wert, nach dem das Gerät regelt, außer wenn dieser Wert nicht stimmen kann. Beim Heizen ist EnvTem oft etwa 3 °C höher. Wähle den Wert, der einem Thermometer im Raum am nächsten kommt."
                 }
             },
             "reconfigure": {
@@ -246,6 +248,13 @@
                 "auxiliary_heat": "Zusatzheizung",
                 "compressor_running": "Kompressor läuft",
                 "zone": "Zonenschalter"
+            }
+        },
+        "room_temperature_column": {
+            "options": {
+                "auto": "Automatisch",
+                "temsen": "TemSen",
+                "envtem": "EnvTem"
             }
         }
     },

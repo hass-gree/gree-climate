@@ -114,6 +114,7 @@
                     "swing_horizontal_modes": "Moduri balansare orizontală",
                     "features": "Funcții și moduri dispozitiv",
                     "half_degrees": "Folosește jumătăți de grad °C",
+                    "room_temperature_column": "Temperatura camerei din",
                     "external_temperature_sensor": "Senzor temperatură extern",
                     "external_humidity_sensor": "Senzor umiditate extern",
                     "restore_states": "Restabilește entitățile",
@@ -125,7 +126,8 @@
                     "external_humidity_sensor": "Dacă este setat, înlocuiește senzorul de umiditate încorporat al aparatului pentru datele entității Climă",
                     "restore_states": "Dacă este bifat, la pornirea integrării dispozitivul va fi suprascris cu stările anterioare ale integrării, în loc să se folosească starea curentă a dispozitivului.",
                     "setpoint_memory": "Dacă este bifat, temperatura țintă a fiecărui mod este memorată și setată din nou când modul este schimbat din Home Assistant. La unitatea AC a unui controler de zonă se aplică tuturor zonelor, ca la panoul de perete. În Auto, unitatea își păstrează propria setare.",
-                    "half_degrees": "Setează temperatura țintă în pași de 0,5 °C. Activează doar dacă telecomanda unității sau aplicația Gree pot seta jumătăți de grad. Unele unități returnează TemRec, StFahFlg, Add0.5 sau Add0.1 și memorează jumătatea de grad, dar funcționează totuși la gradul întreg: Home Assistant arată atunci 22,5, în timp ce unitatea funcționează la 22. Fahrenheit folosește mereu grade întregi."
+                    "half_degrees": "Setează temperatura țintă în pași de 0,5 °C. Activează doar dacă telecomanda unității sau aplicația Gree pot seta jumătăți de grad. Unele unități returnează TemRec, StFahFlg, Add0.5 sau Add0.1 și memorează jumătatea de grad, dar funcționează totuși la gradul întreg: Home Assistant arată atunci 22,5, în timp ce unitatea funcționează la 22. Fahrenheit folosește mereu grade întregi.",
+                    "room_temperature_column": "Unitatea oferă două temperaturi ale camerei. Automat folosește TemSen, cea după care unitatea se reglează, cu excepția cazului în care valoarea nu poate fi corectă. La încălzire, EnvTem este adesea cu aproximativ 3 °C mai mare. Alegeți valoarea cea mai apropiată de un termometru din cameră."
                 }
             },
             "reconfigure": {
@@ -246,6 +248,13 @@
                 "auxiliary_heat": "Încălzire auxiliară",
                 "compressor_running": "Compresor în funcțiune",
                 "zone": "Comutator zonă"
+            }
+        },
+        "room_temperature_column": {
+            "options": {
+                "auto": "Automat",
+                "temsen": "TemSen",
+                "envtem": "EnvTem"
             }
         }
     },

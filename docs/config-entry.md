@@ -56,6 +56,7 @@ For a cloud entry, `cloud` holds the account email, region, user id and token. T
 | `options.restore_states` | Restore the last known entity states after a restart. |
 | `options.setpoint_memory` | Remember the target temperature per mode, for a unit with a target temperature, or on the AC unit of a zone controller for all its zones. On by default. |
 | `options.half_degrees` | "Use half-degrees °C". Only offered when the unit answers a half degree column, see [protocol.md](protocol.md#half-degrees-celsius). Missing means off, except on a zone of a zone controller, where it means on. So an existing zone keeps its 0.5 step after the upgrade. It replaced `options.target_temp_step` in minor version 2. |
+| `options.room_temperature_column` | "Room temperature from": `auto`, `temsen` or `envtem`. Only offered when the unit gives a value other than 0 for both columns, see [protocol.md](protocol.md). Missing means `auto`. |
 
 ## YAML import
 

@@ -89,6 +89,7 @@ and says what to report.
 | `test_kind_pins.py` | What each kind of unit polls and sends, recorded before the feature components: the ordered poll columns of a standalone unit (with and without Quiet configured), a VRF unit, the ducted unit and a zone, and the commands one user action sends in wire order, with what the device reads after it. Every device call goes through `act()` and `snapshot()` |
 | `test_features.py` | The feature components: lookup with `get()` and `[]`, `supported()` and `offers()`, the filter after the bind, `value()` and `set()` of a missing feature, the order of the columns after a rule, the log of a feature that is turned off, the same feature order for every kind, the facts of each kind, the modes of each feature, the default columns every kind keeps, and the guard of `on_user_write` |
 | `test_device_capabilities.py` | `device_capabilities()`: which columns are polled and written for the features and climate options the user chose |
+| `test_forced_column.py` | A sensor with several columns whose column the user picks: what is polled, the fallback, another kind of unit, a second bind |
 | `test_half_degrees.py` | Half degrees Celsius and the temperature unit: which columns are written and read for each combination a unit answers |
 | `test_select.py` | The options and the state of the Humidity Control select per operation mode |
 | `test_setpoint_memory.py` | `SetpointMemory`: what it learns and what it sends after a mode change, for zones and for a normal unit |
@@ -103,6 +104,7 @@ and says what to report.
 | `config_flow/test_auto_switches.py` | Auto Display Light and Auto X-Fan switches: restoring or turning them off leaves the unit's Display Light and X-Fan unchanged |
 | `config_flow/test_missing_columns.py` | Every platform on a unit that leaves out one column, for each polled column: all entities are set up and read without an error. Also the entities that go away with their column, and a zone without `Pow` |
 | `config_flow/test_feature_defaults.py` | Which features are on by default, the opt-in features, and what Edit device offers on a running device |
+| `config_flow/test_room_temperature_column.py` | The option "Room temperature from": the form, Edit device, YAML and the texts |
 | `config_flow/test_half_degrees.py` | The option "Use half-degrees °C": the form, the climate step, and the old step from an entry, a YAML block or 4.x |
 | `config_flow/test_auto_target_temperature.py` | The target temperature in Auto, through the climate entity |
 | `config_flow/test_zone_auto.py` | Auto on a zone controller: the zone number is unavailable and no targets are sent |

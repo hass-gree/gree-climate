@@ -50,6 +50,7 @@ from .aiogree.cloud_api import GreeRegion
 from .aiogree.device import GreeDevice
 from .aiogree.features.fan import Fan, Quiet, Turbo
 from .aiogree.features.mode import Mode
+from .aiogree.features.sensors import RoomTemperature
 from .aiogree.features.swing import HorizontalSwing, VerticalSwing
 from .aiogree.features.temperature import TargetTemperature
 from .aiogree.helpers import gree_extract_macs
@@ -76,6 +77,7 @@ from .const import (
     CONF_MAX_ONLINE_ATTEMPTS,
     CONF_PREFER_CLOUD,
     CONF_RESTORE_STATES,
+    CONF_ROOM_TEMPERATURE_COLUMN,
     CONF_SETPOINT_MEMORY,
     CONF_SWING_HORIZONTAL_MODES,
     CONF_SWING_MODES,
@@ -92,6 +94,7 @@ from .const import (
     DEFAULT_HVAC_MODES,
     DEFAULT_PREFER_CLOUD,
     DEFAULT_RESTORE_STATES,
+    DEFAULT_ROOM_TEMPERATURE_COLUMN,
     DEFAULT_SCAN_INTERVAL,
     DEFAULT_SETPOINT_MEMORY,
     DEFAULT_SWING_HORIZONTAL_MODES,
@@ -103,6 +106,7 @@ from .const import (
     GATTR_FEAT_TURBO,
     MIN_SCAN_INTERVAL,
     OPT_IN_FEATURES,
+    ROOM_TEMPERATURE_COLUMNS,
     ZONE_ONLY_FEATURES,
 )
 from .helpers import get_entity_ids_from_unique_ids
@@ -291,6 +295,9 @@ OPTIONS_SCHEMA = probatio.All(
             # Replaced by half_degrees, still accepted, see _yaml_temperature_step
             probatio.Optional(CONF_TEMPERATURE_STEP): _target_temp_step,
             probatio.Optional(CONF_HALF_DEGREES): cv.boolean,
+            probatio.Optional(CONF_ROOM_TEMPERATURE_COLUMN): probatio.In(
+                list(ROOM_TEMPERATURE_COLUMNS)
+            ),
             probatio.Optional(ATTR_EXTERNAL_TEMPERATURE_SENSOR): cv.entity_id,
             probatio.Optional(ATTR_EXTERNAL_HUMIDITY_SENSOR): cv.entity_id,
             probatio.Optional(
@@ -801,6 +808,25 @@ def setup_device_options_schema(  # noqa: C901
                         CONF_HALF_DEGREES, target.default_half_degrees
                     ),
                 ): cv.boolean
+            }
+        )
+
+    # Only for a unit with a value in both columns, else there is no choice
+    room = features.get(RoomTemperature)
+    if room is not None and len(room.usable_columns) > 1:
+        schema.update(
+            {
+                probatio.Required(
+                    CONF_ROOM_TEMPERATURE_COLUMN,
+                    default=defaults.get(
+                        CONF_ROOM_TEMPERATURE_COLUMN, DEFAULT_ROOM_TEMPERATURE_COLUMN
+                    ),
+                ): SelectSelector(
+                    config=SelectSelectorConfig(
+                        options=list(ROOM_TEMPERATURE_COLUMNS),
+                        translation_key=CONF_ROOM_TEMPERATURE_COLUMN,
+                    )
+                )
             }
         )
 

@@ -33,6 +33,7 @@ from .aiogree.api import DeviceType
 from .aiogree.cipher import EncryptionVersion
 from .aiogree.device import GreeDevice
 from .aiogree.errors import GreeConnectionError
+from .aiogree.features.sensors import RoomTemperature
 from .aiogree.features.temperature import TargetTemperature
 from .aiogree.transport_mqtt import GreeMqttTransport
 from .aiogree.transport_udp import GreeUdpTransport
@@ -58,6 +59,7 @@ from .const import (
     CONF_MAX_ONLINE_ATTEMPTS,
     CONF_PREFER_CLOUD,
     CONF_RESTORE_STATES,
+    CONF_ROOM_TEMPERATURE_COLUMN,
     CONF_SETPOINT_MEMORY,
     CONF_UID,
     CONFENTRY_ID_LOCAL_ONLY,
@@ -71,10 +73,12 @@ from .const import (
     DEFAULT_ENCRYPTION_VERSION,
     DEFAULT_PREFER_CLOUD,
     DEFAULT_RESTORE_STATES,
+    DEFAULT_ROOM_TEMPERATURE_COLUMN,
     DEFAULT_SCAN_INTERVAL,
     DEFAULT_SETPOINT_MEMORY,
     DOMAIN,
     ENCRYPTION_VERSION_AUTO,
+    ROOM_TEMPERATURE_COLUMNS,
     TO_REDACT,
 )
 from .coordinator import GreeConfigEntry, GreeCoordinator
@@ -250,6 +254,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: GreeConfigEntry) -> bool
         half_degrees = options.get(CONF_HALF_DEGREES)
         device.features[TargetTemperature].set_half_degrees(
             None if half_degrees is None else bool(half_degrees)
+        )
+        device.features[RoomTemperature].force_column(
+            ROOM_TEMPERATURE_COLUMNS[
+                options.get(
+                    CONF_ROOM_TEMPERATURE_COLUMN, DEFAULT_ROOM_TEMPERATURE_COLUMN
+                )
+            ]
         )
 
         local_transport = (

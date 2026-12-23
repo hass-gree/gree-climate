@@ -7,6 +7,7 @@ from homeassistant.const import CONF_EMAIL, CONF_PASSWORD, CONF_TOKEN, UnitOfTem
 
 from .aiogree.api import (
     FanSpeed,
+    GreeProp,
     HorizontalSwingMode,
     OperationMode,
     TemperatureUnits,
@@ -90,6 +91,15 @@ CONF_FEATURES = "features"
 # Replaced by CONF_HALF_DEGREES. Still read from 4.x, YAML and older entries.
 CONF_TEMPERATURE_STEP = "target_temp_step"
 CONF_HALF_DEGREES = "half_degrees"
+CONF_ROOM_TEMPERATURE_COLUMN = "room_temperature_column"
+# The choices of that option. A translation key must be lower case, so these
+# are not the names of the columns. None is the automatic choice.
+ROOM_TEMPERATURE_COLUMNS: dict[str, GreeProp | None] = {
+    "auto": None,
+    "temsen": GreeProp.SENSOR_INDOOR_TEMPERATURE_1,
+    "envtem": GreeProp.SENSOR_INDOOR_TEMPERATURE_2,
+}
+DEFAULT_ROOM_TEMPERATURE_COLUMN = "auto"
 CONF_PREFER_CLOUD = "prefer_cloud"
 
 ENCRYPTION_VERSION_AUTO = "0"

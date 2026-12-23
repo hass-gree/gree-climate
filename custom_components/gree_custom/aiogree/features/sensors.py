@@ -5,12 +5,15 @@ answers with a value other than 0. See docs/protocol.md, section Temperature.
 """
 
 from collections.abc import Mapping
-from typing import Any, ClassVar, override
+import logging
+from typing import Any, ClassVar, Self, override
 
 from ..api import GreeProp
 from ..const import ENERGY_SCALE
 from ..helpers import TempOffsetResolver
 from .base import ColumnFeature, Feature
+
+_LOGGER = logging.getLogger(__name__)
 
 # The outdoor, compressor and coil temperatures. Like the room sensor, they
 # may carry an offset of 40, which is detected from the values seen
@@ -48,11 +51,61 @@ class _GroupSensor(Feature[int]):
         super().__init__(columns)
         # None until the first bind, or when the unit answers none of them.
         self.column: GreeProp | None = None
+        # The columns with a value other than 0 at the first bind. The device
+        # forgets the ones that are not kept, and a later bind of the same
+        # object does not poll them, so the feature remembers them itself.
+        self.usable_columns: tuple[GreeProp, ...] = ()
+        # The column the user picked, None for the automatic choice.
+        self._forced: GreeProp | None = None
+
+    def force_column(self, column: GreeProp | None) -> None:
+        """Read this column when the unit has it. None is the automatic choice.
+
+        Set it before the bind: the bind drops the columns that are not kept.
+        """
+        if column is not None and column not in self.columns:
+            raise ValueError(f"{column!r} is not a column of {self!r}")
+        self._forced = column
+
+    @override
+    def adopt(self, previous: Self) -> None:
+        """Keep the column the user picked, and what the first bind found."""
+        self._forced = previous._forced
+        self.usable_columns = previous.usable_columns
+
+    def _by_preference(self) -> list[GreeProp]:
+        """Return the columns the automatic choice may keep, the best one first."""
+        return list(self.columns)
 
     @override
     def prune(self) -> None:
-        """Keep the first column with a value other than 0, drop the others."""
-        self.column = self.state.invalidate_missing_property_group(list(self.columns))
+        """Keep one column with a value other than 0, drop the others.
+
+        That is the column the user picked. When the unit does not have that
+        one, or the user picked none, it is the first one by preference.
+        """
+        usable = [column for column in self.columns if self.state.get(column, 0)]
+        self.usable_columns = tuple(
+            column
+            for column in self.columns
+            if column in usable or column in self.usable_columns
+        )
+
+        preferred = self._by_preference()
+        if self._forced in usable:
+            preferred = [self._forced]
+        elif self._forced is not None:
+            _LOGGER.warning(
+                "[%s] The unit gives no value for %s, so %s uses the automatic choice",
+                self.device.unique_id,
+                self._forced,
+                type(self).__name__,
+            )
+
+        for column in self.columns:
+            if column not in preferred and column in self.state.polled_properties:
+                self.state.remove(column)
+        self.column = self.state.invalidate_missing_property_group(preferred)
 
     def _raw(self) -> int | None:
         return None if self.column is None else self._read(self.column)
@@ -87,8 +140,8 @@ class RoomTemperature(_GroupSensor):
         self.resolver = TempOffsetResolver()
 
     @override
-    def prune(self) -> None:
-        """Keep one column. A TemSen that cannot be the room gives way to EnvTem."""
+    def _by_preference(self) -> list[GreeProp]:
+        """Leave out a TemSen that cannot be the room, so EnvTem is used."""
         temsen = self.state.get(self.regulated_column, 0)
         envtem = self.state.get(self.room_column, 0)
         if (
@@ -97,8 +150,8 @@ class RoomTemperature(_GroupSensor):
             and 0 < temsen < IMPLAUSIBLE_TEMSEN_RAW_BELOW
             and envtem >= OFFSET_ENVTEM_RAW_FROM
         ):
-            self.state.remove(self.regulated_column)
-        super().prune()
+            return [self.room_column]
+        return super()._by_preference()
 
     @property
     @override

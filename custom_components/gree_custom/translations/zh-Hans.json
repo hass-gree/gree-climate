@@ -114,6 +114,7 @@
                     "swing_horizontal_modes": "水平扫风模式",
                     "features": "设备功能和模式",
                     "half_degrees": "使用 0.5 °C 步进",
+                    "room_temperature_column": "室内温度来源",
                     "external_temperature_sensor": "外部温度传感器",
                     "external_humidity_sensor": "外部湿度传感器",
                     "restore_states": "恢复实体",
@@ -125,7 +126,8 @@
                     "external_humidity_sensor": "如果设置，将替代空调内置的湿度传感器，作为空调实体的数据",
                     "restore_states": "如果勾选，集成启动时将使用集成之前的状态覆盖设备，而不是使用设备的当前状态。",
                     "setpoint_memory": "如果勾选，将记住每种模式的目标温度，并在从 Home Assistant 切换模式时重新设置。对于区域控制器的空调机组，此设置覆盖所有区域，与墙面面板一致。机组在自动模式下保留自己的设置。",
-                    "half_degrees": "以 0.5 °C 为步进设置目标温度。仅当机组的遥控器或 Gree 应用可以设置半度时才开启。有些机组会响应 TemRec、StFahFlg、Add0.5 或 Add0.1 并保存半度，但仍按整数度运行：此时 Home Assistant 显示 22.5，而机组按 22 运行。华氏度始终为整数度。"
+                    "half_degrees": "以 0.5 °C 为步进设置目标温度。仅当机组的遥控器或 Gree 应用可以设置半度时才开启。有些机组会响应 TemRec、StFahFlg、Add0.5 或 Add0.1 并保存半度，但仍按整数度运行：此时 Home Assistant 显示 22.5，而机组按 22 运行。华氏度始终为整数度。",
+                    "room_temperature_column": "该设备提供两个室内温度。自动使用 TemSen，即设备用于调节的值，除非该值不可能正确。制热时，EnvTem 通常高约 3 °C。请选择与室内温度计最接近的值。"
                 }
             },
             "reconfigure": {
@@ -246,6 +248,13 @@
                 "auxiliary_heat": "电辅热",
                 "compressor_running": "压缩机运行",
                 "zone": "区域开关"
+            }
+        },
+        "room_temperature_column": {
+            "options": {
+                "auto": "自动",
+                "temsen": "TemSen",
+                "envtem": "EnvTem"
             }
         }
     },
