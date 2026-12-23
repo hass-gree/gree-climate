@@ -15,7 +15,7 @@ class VerticalSwing(WritableColumnFeature[VerticalSwingMode]):
     @override
     def value(self) -> VerticalSwingMode | None:
         """Return the current vertical swing setting."""
-        raw = self.read(self.column)
+        raw = self._read(self.column)
         return None if raw is None else VerticalSwingMode(raw)
 
 
@@ -28,5 +28,5 @@ class HorizontalSwing(WritableColumnFeature[HorizontalSwingMode]):
     @override
     def value(self) -> HorizontalSwingMode | None:
         """Return the current horizontal swing setting."""
-        raw = self.read(self.column)
+        raw = self._read(self.column)
         return None if raw is None else HorizontalSwingMode(raw)

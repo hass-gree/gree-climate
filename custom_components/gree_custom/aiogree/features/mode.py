@@ -41,7 +41,7 @@ class Mode(WritableColumnFeature[OperationMode]):
     @override
     def value(self) -> OperationMode | None:
         """Return the current operation mode."""
-        raw = self.read(self.column)
+        raw = self._read(self.column)
         if raw is None:
             return None
         if self.read_table is not None:

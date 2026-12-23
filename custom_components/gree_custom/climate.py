@@ -40,10 +40,10 @@ from .aiogree.const import MAX_TEMP_C, MAX_TEMP_F, MIN_TEMP_C, MIN_TEMP_F
 from .aiogree.errors import GreeError, GreeTurboUnavailable
 from .aiogree.features.fan import Fan, Quiet, Turbo
 from .aiogree.features.mode import Mode
+from .aiogree.features.on_off import Light, XFan
 from .aiogree.features.power import Power
 from .aiogree.features.sensors import Humidity, OutdoorTemperature, RoomTemperature
 from .aiogree.features.swing import HorizontalSwing, VerticalSwing
-from .aiogree.features.switches import Light, XFan
 from .aiogree.features.temperature import TargetTemperature
 from .const import (
     ATTR_EXTERNAL_HUMIDITY_SENSOR,

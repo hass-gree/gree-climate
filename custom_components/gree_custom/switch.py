@@ -21,8 +21,7 @@ from .aiogree.errors import GreeContinuousDryUnavailable
 from .aiogree.features.comfort import EnergySaving, Sleep, SmartHeat
 from .aiogree.features.humidity import HumidityControl
 from .aiogree.features.mode import in_its_modes
-from .aiogree.features.power import Beeper, Power
-from .aiogree.features.switches import (
+from .aiogree.features.on_off import (
     AntiDirectBlow,
     FreshAir,
     Health,
@@ -31,6 +30,7 @@ from .aiogree.features.switches import (
     UvLamp,
     XFan,
 )
+from .aiogree.features.power import Beeper, Power
 from .const import (
     ATTR_AUTO_LIGHT,
     ATTR_AUTO_XFAN,

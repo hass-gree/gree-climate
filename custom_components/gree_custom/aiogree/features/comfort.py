@@ -41,8 +41,8 @@ class Sleep(WritableFeature[SleepMode]):
         """Return the sleep mode. The type decides when the two columns disagree."""
         if not self.supported():
             return None
-        sleep_enabled = bool(self.read(self.on_column))
-        mode = SleepMode(self.read(self.type_column) or SleepMode.disabled)
+        sleep_enabled = bool(self._read(self.on_column))
+        mode = SleepMode(self._read(self.type_column) or SleepMode.disabled)
 
         if sleep_enabled and mode is SleepMode.disabled:
             _LOGGER.warning(
@@ -163,7 +163,7 @@ class AuxiliaryHeat(WritableColumnFeature[AuxiliaryHeatMode]):
     @override
     def value(self) -> AuxiliaryHeatMode | None:
         """Return the mode, or None for no value or a value that is not a known mode."""
-        raw_value = self.read(self.column)
+        raw_value = self._read(self.column)
         if raw_value is None or raw_value not in AuxiliaryHeatMode:
             return None
         return AuxiliaryHeatMode(raw_value)

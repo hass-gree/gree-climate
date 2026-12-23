@@ -47,8 +47,8 @@ from aiogree.features.comfort import EnergySaving, Sleep, SmartHeat
 from aiogree.features.fan import Fan, Quiet, Turbo
 from aiogree.features.humidity import HumidityControl
 from aiogree.features.mode import Mode
+from aiogree.features.on_off import Light, XFan
 from aiogree.features.power import Power
-from aiogree.features.switches import Light, XFan
 from aiogree.features.temperature import TargetTemperature, TemperatureUnit
 from aiogree.transport_udp import GreeUdpTransport
 import pytest

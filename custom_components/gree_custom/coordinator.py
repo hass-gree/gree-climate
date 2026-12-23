@@ -18,9 +18,9 @@ from .aiogree.api import OperationMode
 from .aiogree.device import GreeDevice
 from .aiogree.errors import GreeBindingError, GreeConnectionError
 from .aiogree.features.mode import Mode
+from .aiogree.features.on_off import Light, XFan
 from .aiogree.features.power import Power
 from .aiogree.features.sensors import CompressorFrequency, RoomTemperature
-from .aiogree.features.switches import Light, XFan
 from .aiogree.features.temperature import TargetTemperature
 from .const import (
     CONF_DEVICE_OPTIONS,

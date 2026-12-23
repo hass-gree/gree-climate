@@ -29,6 +29,7 @@ from .comfort import AuxiliaryHeat, EnergySaving, Sleep, SmartHeat
 from .fan import Fan, Quiet, Turbo
 from .humidity import HumidityControl
 from .mode import Mode
+from .on_off import AntiDirectBlow, FreshAir, Health, Light, LightSensor, UvLamp, XFan
 from .power import Beeper, Power
 from .sensors import (
     CompressorFrequency,
@@ -42,7 +43,6 @@ from .sensors import (
     RoomTemperature,
 )
 from .swing import HorizontalSwing, VerticalSwing
-from .switches import AntiDirectBlow, FreshAir, Health, Light, LightSensor, UvLamp, XFan
 from .temperature import TargetTemperature, TemperatureUnit
 
 

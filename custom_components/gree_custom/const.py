@@ -15,6 +15,15 @@ from .aiogree.api import (
 from .aiogree.features import Feature
 from .aiogree.features.comfort import AuxiliaryHeat, EnergySaving, Sleep, SmartHeat
 from .aiogree.features.humidity import HumidityControl
+from .aiogree.features.on_off import (
+    AntiDirectBlow,
+    FreshAir,
+    Health,
+    Light,
+    LightSensor,
+    UvLamp,
+    XFan,
+)
 from .aiogree.features.power import Beeper, Power
 from .aiogree.features.sensors import (
     CompressorFrequency,
@@ -26,15 +35,6 @@ from .aiogree.features.sensors import (
     OutdoorCoilTemperature,
     OutdoorTemperature,
     RoomTemperature,
-)
-from .aiogree.features.switches import (
-    AntiDirectBlow,
-    FreshAir,
-    Health,
-    Light,
-    LightSensor,
-    UvLamp,
-    XFan,
 )
 
 DOMAIN = "gree_custom"

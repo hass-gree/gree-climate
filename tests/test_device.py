@@ -54,6 +54,15 @@ from aiogree.features.comfort import AuxiliaryHeat, EnergySaving, Sleep, SmartHe
 from aiogree.features.fan import Fan, Quiet, Turbo
 from aiogree.features.humidity import HumidityControl
 from aiogree.features.mode import Mode
+from aiogree.features.on_off import (
+    AntiDirectBlow,
+    FreshAir,
+    Health,
+    Light,
+    LightSensor,
+    UvLamp,
+    XFan,
+)
 from aiogree.features.power import Beeper, Power
 from aiogree.features.sensors import (
     CompressorFrequency,
@@ -67,15 +76,6 @@ from aiogree.features.sensors import (
     RoomTemperature,
 )
 from aiogree.features.swing import HorizontalSwing, VerticalSwing
-from aiogree.features.switches import (
-    AntiDirectBlow,
-    FreshAir,
-    Health,
-    Light,
-    LightSensor,
-    UvLamp,
-    XFan,
-)
 from aiogree.features.temperature import TargetTemperature, TemperatureUnit
 from aiogree.transport_mqtt import GreeMqttTransport
 from aiogree.transport_udp import GreeUdpTransport

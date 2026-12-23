@@ -68,7 +68,7 @@ class HumidityControl(WritableFeature[HumidityControlMode]):
     def value(self) -> HumidityControlMode | None:
         """Return the current humidity control mode."""
         # target_dry is 0 and disabled is 15, so test for None, not with "or".
-        raw_value = self.read(self.mode_column)
+        raw_value = self._read(self.mode_column)
         return None if raw_value is None else HumidityControlMode(raw_value)
 
     @property
@@ -150,7 +150,7 @@ class HumidityControl(WritableFeature[HumidityControlMode]):
     @property
     def target(self) -> int | None:
         """Return the current target humidity in percent."""
-        raw_value = self.read(self.target_column)
+        raw_value = self._read(self.target_column)
         return None if raw_value is None else gree_get_target_humidity_p(raw_value)
 
     def set_target(self, humidity_target_percentage: int) -> None:

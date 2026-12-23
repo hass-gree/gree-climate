@@ -86,8 +86,8 @@ class Feature[T]:
         """
         raise NotImplementedError
 
-    def read(self, column: GreeProp) -> int | None:
-        """Return the raw value of a column, or None when the unit has none."""
+    def _read(self, column: GreeProp) -> int | None:
+        """Return the raw value of an own column, or None when it is not supported."""
         return self.state.get(column) if self.state.supports(column) else None
 
     def adopt(self, previous: Self) -> None:
@@ -216,7 +216,7 @@ class OnOffFeature(WritableColumnFeature[bool]):
     @override
     def value(self) -> bool | None:
         """Return True if the feature is on."""
-        raw = self.read(self.column)
+        raw = self._read(self.column)
         return None if raw is None else bool(raw)
 
 

@@ -35,7 +35,7 @@ class Fan(WritableColumnFeature[FanSpeed]):
     @override
     def value(self) -> FanSpeed | None:
         """Return the current fan speed."""
-        raw = self.read(self.column)
+        raw = self._read(self.column)
         if raw is None:
             return None
         return FanSpeed.high if raw == self.turbo_value else FanSpeed(raw)
@@ -84,7 +84,7 @@ class Turbo(OnOffFeature):
         """Return True if turbo is on."""
         if not self.is_fan_speed:
             return super().value
-        raw = self.read(self.column)
+        raw = self._read(self.column)
         return None if raw is None else raw == self.fan_speed_value
 
     @override

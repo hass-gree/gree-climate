@@ -81,7 +81,7 @@ class TemperatureUnit(WritableFeature[TemperatureUnits]):
     @override
     def value(self) -> TemperatureUnits | None:
         """Return the unit. Celsius when the unit cannot change units."""
-        raw = None if self.column is None else self.read(self.column)
+        raw = None if self.column is None else self._read(self.column)
         if raw is None:
             return None
         return TemperatureUnits(raw) if self.changeable else TemperatureUnits.C
@@ -259,7 +259,7 @@ class TargetTemperature(WritableFeature[float]):
         if self.column is None:
             return None
 
-        raw = self.read(self.column)
+        raw = self._read(self.column)
         if raw is None:
             return None
 

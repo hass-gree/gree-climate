@@ -55,7 +55,7 @@ class _GroupSensor(Feature[int]):
         self.column = self.state.invalidate_missing_property_group(list(self.columns))
 
     def _raw(self) -> int | None:
-        return None if self.column is None else self.read(self.column)
+        return None if self.column is None else self._read(self.column)
 
 
 def _room_has_offset(feature: Feature[Any]) -> bool | None:
@@ -164,7 +164,7 @@ class Fault(ColumnFeature[bool]):
     @override
     def value(self) -> bool | None:
         """Return True if the unit reports an error."""
-        raw = self.read(self.column)
+        raw = self._read(self.column)
         return None if raw is None else bool(raw)
 
 
@@ -188,7 +188,7 @@ class CompressorFrequency(ColumnFeature[int]):
     @override
     def value(self) -> int | None:
         """Return the frequency in Hz, or None without compressor data."""
-        return self.read(self.column)
+        return self._read(self.column)
 
     @property
     def running(self) -> bool | None:
@@ -232,7 +232,7 @@ class _TelemetryTemperature(ColumnFeature[int]):
     @override
     def value(self) -> int | None:
         """Return the temperature if available."""
-        raw_c = self.read(self.column)
+        raw_c = self._read(self.column)
         if raw_c is None:
             return None
         return int(self.resolver.evaluate(raw_c, assume_offset=_room_has_offset(self)))
@@ -302,7 +302,7 @@ class EnergyTotal(Feature[float]):
     @override
     def value(self) -> float | None:
         """Return the total in kWh if available."""
-        raw = self.read(self.total_column)
+        raw = self._read(self.total_column)
         if raw is None or raw < 0:
             return None
         return round(raw * ENERGY_SCALE, 1)

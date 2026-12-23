@@ -15,7 +15,7 @@ No Home Assistant imports here.
 | `transport_mqtt.py` | Gree Cloud MQTT transport, one broker per region. |
 | `cloud_api.py` | Gree Cloud REST login and device list, one host per region. |
 | `device.py` | `GreeDevice`, the core of a device: bind, probe, poll, state, transport, write, type detection, diagnostics and identity. What a unit can do is in its features, see [Feature components](#feature-components). |
-| `features/` | The feature components: `base.py` (`Feature`, `FeatureSet`), `kinds.py` (the feature list of each kind of unit), and one module per group: `power.py`, `mode.py`, `fan.py` (fan speed, turbo, quiet), `comfort.py` (sleep, smart heat, energy saving, auxiliary heat), `humidity.py`, `temperature.py`, `swing.py`, `switches.py`, `sensors.py`. |
+| `features/` | The feature components: `base.py` (`Feature`, `FeatureSet`), `kinds.py` (the feature list of each kind of unit), and one module per group: `power.py`, `mode.py`, `fan.py` (fan speed, turbo, quiet), `comfort.py` (sleep, smart heat, energy saving, auxiliary heat), `humidity.py`, `temperature.py`, `swing.py`, `on_off.py` (the light, health and other plain on/off features), `sensors.py`. |
 | `device_api_client.py` | `DeviceApiClient`. Holds the transport and the controller MAC of one device. Says whether a read may be stale after a command (`reads_may_be_stale`, true for a sub-unit). Binds through the transport and reads the key and cipher from it, so it does not keep its own. Runs the property queries. |
 | `device_state.py` | `DeviceState`. Raw values, pending values, info values, which props are polled. |
 | `helpers.py` | Encrypt and decrypt packs, temperature math, `TempOffsetResolver`, `redact_str`, `chunked`. |
