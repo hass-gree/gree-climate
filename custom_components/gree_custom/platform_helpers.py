@@ -102,7 +102,7 @@ def supported_descriptions(
     for description in descriptions:
         if (
             description.feature is None
-            or device.features.supported(description.feature) is None
+            or device.features.used(description.feature) is None
             or not description.device_filter(device)
         ):
             continue

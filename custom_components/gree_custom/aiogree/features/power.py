@@ -1,6 +1,7 @@
 """Power and the beeper."""
 
 from collections.abc import Mapping
+from types import MappingProxyType
 from typing import Self, override
 
 from ..api import GreeProp
@@ -14,10 +15,13 @@ class Power(OnOffFeature):
 
 
 # The beeper columns, each with the value that makes the unit beep.
-BEEPER_ON_VALUES: Mapping[GreeProp, int] = {
-    GreeProp.BEEPER: 0,
-    GreeProp.BEEPER_NEW: 1,
-}
+# Read-only, because it is a default argument.
+BEEPER_ON_VALUES: Mapping[GreeProp, int] = MappingProxyType(
+    {
+        GreeProp.BEEPER: 0,
+        GreeProp.BEEPER_NEW: 1,
+    }
+)
 
 
 class Beeper(WritableFeature[bool]):
@@ -55,5 +59,5 @@ class Beeper(WritableFeature[bool]):
     def add_to_command(self) -> None:
         """Put the setting in the command that is about to be sent."""
         for column, on_value in self.on_values.items():
-            if self.state.supports(column):
+            if self.state.uses(column):
                 self.state.set(column, on_value if self._on else 1 - on_value)

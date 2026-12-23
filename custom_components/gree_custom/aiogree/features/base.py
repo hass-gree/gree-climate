@@ -87,8 +87,8 @@ class Feature[T]:
         raise NotImplementedError
 
     def _read(self, column: GreeProp) -> int | None:
-        """Return the raw value of an own column, or None when it is not supported."""
-        return self.state.get(column) if self.state.supports(column) else None
+        """Return the raw value of an own column, or None when it is not used."""
+        return self.state.get(column) if self.state.uses(column) else None
 
     def adopt(self, previous: Self) -> None:
         """Take over what the same feature of the list before this one learned.
@@ -109,30 +109,31 @@ class Feature[T]:
     def answered(self) -> bool:
         """Return True if the unit answered a column of this feature at bind.
 
-        This is detection, not support: the capabilities do not count. The
+        The capabilities do not count, used() is the check for that. The
         filter after the bind keeps a feature only when this is True. A column
         that is only written, such as the beeper, always counts as answered.
         """
-        return any(self.state.detects(column) for column in self._columns)
+        return any(self.state.answers(column) for column in self._columns)
 
     def offered(self) -> bool:
         """Return True if the unit has all this feature needs to be turned on.
 
-        This is detection too, so a feature outside the capabilities is still
-        offered. It is stricter than answered(): the unit must answer every
-        main column, and have the features this one needs.
+        The capabilities do not count here either, so a feature the user did
+        not configure is still offered. It is stricter than answered(): the
+        unit must answer every main column, and have the features this one
+        needs.
         """
-        return all(self.state.detects(column) for column in self.main_columns) and all(
+        return all(self.state.answers(column) for column in self.main_columns) and all(
             self.device.features.offers(needed) for needed in self.needs
         )
 
-    def supported(self) -> bool:
+    def used(self) -> bool:
         """Return True if the unit has this feature and the user configured it.
 
         Only then are its columns polled and written (issue 633). A rule that
         writes the columns of its feature asks this.
         """
-        return any(self.state.supports(column) for column in self.main_columns)
+        return any(self.state.uses(column) for column in self.main_columns)
 
     @property
     def overrides_fan_and_target(self) -> bool:
@@ -225,7 +226,7 @@ class FeatureSet:
 
     `value(X)` and `set(X, value)` read and write a feature that may not be
     there. `get(X)` returns the feature, or None when the unit does not have
-    it. `[X]` returns it or raises GreeFeatureUnavailable. `supported(X)` also
+    it. `[X]` returns it or raises GreeFeatureUnavailable. `used(X)` also
     needs the user to have configured it. A lookup by a base class also finds
     a subclass.
     """
@@ -257,10 +258,10 @@ class FeatureSet:
         found = self._find(kind)
         return found if isinstance(found, kind) else None
 
-    def supported[F: Feature[Any]](self, kind: type[F]) -> F | None:
+    def used[F: Feature[Any]](self, kind: type[F]) -> F | None:
         """Return the feature when the unit has it and the user configured it."""
         found = self.get(kind)
-        return found if found is not None and found.supported() else None
+        return found if found is not None and found.used() else None
 
     def value[T](self, kind: type[Feature[T]]) -> T | None:
         """Return the value of this feature, or None when the unit has none."""
@@ -268,12 +269,12 @@ class FeatureSet:
         return None if found is None else found.value
 
     def set[T](self, kind: type[WritableFeature[T]], value: T) -> bool:
-        """Set this feature as a user write, if it is supported.
+        """Set this feature as a user write, if it is used.
 
         Returns False, and does nothing, when the unit does not have the
         feature or the user did not configure it.
         """
-        found = self.supported(kind)
+        found = self.used(kind)
         if found is None:
             return False
         found.set(value)

@@ -30,6 +30,7 @@ from aiogree.features.temperature import TargetTemperature, TemperatureUnit
 from aiogree.transport_udp import GreeUdpTransport
 import pytest
 
+from .conftest import RecordingHandler
 from .fakes.device import FakeGreeDevice
 
 
@@ -160,7 +161,7 @@ async def test_the_filter_uses_detection_not_the_capabilities(
     transport = await bind(device, unit)
     try:
         assert Answered in device.features
-        assert not device.state.supports(GreeProp.FEAT_TURBO_MODE)
+        assert not device.state.uses(GreeProp.FEAT_TURBO_MODE)
     finally:
         await transport.disconnect()
 
@@ -195,17 +196,17 @@ async def bound(unit: FakeGreeDevice, **kwargs: Any) -> GreeDevice:
     return device
 
 
-async def test_supported_needs_the_answer_and_the_configuration(
+async def test_used_needs_the_answer_and_the_configuration(
     unit: FakeGreeDevice,
 ) -> None:
-    """get() asks what the unit has, supported() also what the user configured."""
+    """get() asks what the unit has, used() also what the user configured."""
     capabilities = [p for p in GreeProp if p is not GreeProp.FEAT_HEALTH]
     features = (await bound(unit, capabilities=capabilities)).features
 
     assert features.get(Health) is not None
     assert features.offers(Health)
-    assert features.supported(Health) is None
-    assert features.supported(XFan) is features[XFan]
+    assert features.used(Health) is None
+    assert features.used(XFan) is features[XFan]
 
 
 async def test_diagnostics_show_the_kind_and_the_features(
@@ -216,9 +217,28 @@ async def test_diagnostics_show_the_kind_and_the_features(
     data = (await bound(unit, capabilities=capabilities)).gather_diagnostics()
 
     assert data["kind"] == {"has_climate": True, "drives_zones": False}
-    assert data["features"]["Power"] == {"columns": ["Pow"], "supported": True}
-    assert data["features"]["Health"]["supported"] is False
+    assert data["features"]["Power"] == {"columns": ["Pow"], "used": True}
+    assert data["features"]["Health"]["used"] is False
     assert "FreshAir" not in data["features"]
+
+
+async def test_the_log_tells_the_answered_and_the_used_features(
+    unit: FakeGreeDevice, gree_logs: RecordingHandler
+) -> None:
+    """A feature the user did not configure is only in the first line.
+
+    The second line also leaves out a column that is not in use.
+    """
+    left_out = (GreeProp.FEAT_HEALTH, GreeProp.BEEPER_NEW)
+    await bound(unit, capabilities=[p for p in GreeProp if p not in left_out])
+
+    lines = [record.getMessage() for record in gree_logs.records]
+    (answered,) = [line for line in lines if "Features the unit answered" in line]
+    (used,) = [line for line in lines if "Features in use" in line]
+    assert "Health(Health)" in answered
+    assert "'Health'" not in used
+    assert "Beeper(Buzzer_ON_OFF, BuzzerCtrl)" in answered
+    assert "'Beeper': ['Buzzer_ON_OFF']" in used
 
 
 async def test_the_light_sensor_is_only_offered_with_a_display() -> None:

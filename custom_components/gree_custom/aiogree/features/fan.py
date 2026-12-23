@@ -118,7 +118,7 @@ class Turbo(OnOffFeature):
         """Quiet on turns turbo off. On some kinds a mode without turbo does too."""
         if isinstance(source, Quiet):
             # Only for a unit that has turbo, so no unknown column is sent.
-            if source.value and self.supported():
+            if source.value and self.used():
                 self.turn_off_for(source, False)
         elif isinstance(source, Mode):
             if self.off_outside_modes and self.value and not in_its_modes(self):
@@ -182,7 +182,7 @@ class Quiet(OnOffFeature):
     @override
     def on_user_write(self, source: Feature[Any]) -> None:
         """Turbo on turns quiet off, only on a unit that has quiet."""
-        if isinstance(source, Turbo) and source.value and self.supported():
+        if isinstance(source, Turbo) and source.value and self.used():
             self.turn_off_for(source, False)
 
     @override

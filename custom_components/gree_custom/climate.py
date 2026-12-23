@@ -254,7 +254,7 @@ class GreeClimate(GreeEntity, ClimateEntity, RestoreEntity):  # pyright: ignore[
         # Only offer a target temperature when the unit has one.
         if any(
             mode in hvac_modes for mode in (HVACMode.HEAT, HVACMode.COOL, HVACMode.AUTO)
-        ) and self.device.features.supported(TargetTemperature):
+        ) and self.device.features.used(TargetTemperature):
             self._attr_supported_features |= ClimateEntityFeature.TARGET_TEMPERATURE
 
         if fan_modes:
@@ -265,13 +265,13 @@ class GreeClimate(GreeEntity, ClimateEntity, RestoreEntity):  # pyright: ignore[
 
         # The options form leaves the swing lists out for a unit without swing,
         # and the defaults would then add swing anyway.
-        if swing_modes and self.device.features.supported(VerticalSwing):
+        if swing_modes and self.device.features.used(VerticalSwing):
             self._attr_supported_features |= ClimateEntityFeature.SWING_MODE
             self._attr_swing_modes = swing_modes
         else:
             self._attr_swing_modes = None
 
-        if swing_horizontal_modes and self.device.features.supported(HorizontalSwing):
+        if swing_horizontal_modes and self.device.features.used(HorizontalSwing):
             self._attr_supported_features |= ClimateEntityFeature.SWING_HORIZONTAL_MODE
             self._attr_swing_horizontal_modes = swing_horizontal_modes
         else:

@@ -154,7 +154,7 @@ class TargetTemperature(WritableFeature[float]):
     @override
     def offered(self) -> bool:
         """One target column is enough: a unit answers SetTem or StTem."""
-        return any(self.state.detects(column) for column in self.target_columns)
+        return any(self.state.answers(column) for column in self.target_columns)
 
     @override
     def adopt(self, previous: Self) -> None:
@@ -196,7 +196,7 @@ class TargetTemperature(WritableFeature[float]):
         answer all three with 0. So all of them are written together, and
         the unit takes the one it knows.
         """
-        props = [prop for prop in HALF_DEGREE_VALUES if self.state.supports(prop)]
+        props = [prop for prop in HALF_DEGREE_VALUES if self.state.uses(prop)]
         if self.bit_column is not None:
             props.insert(0, self.bit_column)
         return props
@@ -216,7 +216,7 @@ class TargetTemperature(WritableFeature[float]):
         """
         return self.column is not None and (
             self.bit_column is not None
-            or any(self.state.detects(prop) for prop in HALF_DEGREE_VALUES)
+            or any(self.state.answers(prop) for prop in HALF_DEGREE_VALUES)
         )
 
     @property

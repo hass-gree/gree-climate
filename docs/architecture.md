@@ -72,8 +72,8 @@ reference counting rather than on the code saying what it means.
 2. `fetch_device_info()`. Asks for the `InfoProp` columns (MAC, name, model, firmware). If the reply has fewer values than columns, it asks again for one column per request, see [protocol.md](protocol.md#requests-and-batching). Then `_detect_device_type()` finds the kind of unit, and `_set_up_features()` builds the feature list of that kind, see [Feature components](#feature-components).
 3. `fetch_device_status()`. Asks for all polled `GreeProp` columns. The request is split into batches, see [protocol.md](protocol.md#requests-and-batching). Over MQTT the status is read a second time and both reads are merged, because the cloud can answer the first read with a late copy of an earlier reply. See [protocol.md](protocol.md#cloud).
 4. `_remove_unsupported_props()`. Any prop the device did not return is removed from polling for the life of the object. If the device returned nothing at all, this raises `GreeProtocolError` instead, so setup fails and Home Assistant retries later. Then every feature of the kind runs its `prune()`. Where one value has several columns (the sensors, and the target temperature, its bit and the unit), the feature keeps one column per group, and then reads and writes only that column. See [protocol.md](protocol.md#temperature). The compressor telemetry temperatures are only kept when they are not 0. The compressor frequency is kept when the unit answers it, also at 0, see [protocol.md](protocol.md#compressor-telemetry).
-5. `DeviceState.apply_capabilities()`, at the end of step 4. It records what the device answered as the detected set, then drops from the poll list every prop that is not in the capabilities. See [Detection and capabilities](#detection-and-capabilities).
-6. `_filter_features()`. `device.features` keeps the features whose columns the unit answered. The beeper is only written, so it always counts as answered.
+5. `DeviceState.apply_capabilities()`, at the end of step 4. It records which props the device answered, then drops from the poll list every prop that is not in the capabilities. See [Detection and capabilities](#detection-and-capabilities).
+6. `_filter_features()`. `device.features` keeps the features whose columns the unit answered. The beeper is only written, so it always counts as answered. The debug log lists these features, and then the ones in use, each with its columns in use: those the user also configured.
 
 When step 2, 3, 4, 5 or 6 fails, the device unbinds again before the error is raised. The transport holds the device from step 1 on, and a transport only closes its connection when its last device is gone. Without the unbind, a failed setup left an MQTT client connected that nothing used (issue 686). A device that is bound when setup fails later has a coordinator, and Home Assistant shuts that coordinator down, which unbinds the device. Units that bind at the same time (issue 635) do not change this: setup waits for every unit before it raises, so a unit that did bind always has its coordinator.
 
@@ -113,10 +113,10 @@ State lives in `DeviceState`, one per device.
 - One push runs at a time for each device. A push that starts while another one waits on the unit waits for it, and then sends only what is still pending. Without that, the second push copied the values of the first one, for example Quiet 2 during the Quiet fallback, and failed with them (PR 664).
 - `info` holds the `InfoProp` values as strings.
 - `unknown` holds columns the device sent that we do not know. They show up in diagnostics.
-- `supports(prop)` is true only if the prop is in `raw` and in the capability list. The beeper is never in `raw`, so it only needs the capability list.
-- `detects(prop)` is true if the device answered the prop at bind, whatever the capability list. The beeper is always detected.
+- `uses(prop)` is true only if the prop is in `raw` and in the capability list. The beeper is never in `raw`, so it only needs the capability list.
+- `answers(prop)` is true if the device answered the prop at bind, whatever the capability list. The beeper always counts as answered.
 - `polled_properties` is the list that goes out on every poll. It only shrinks.
-- Push-only props (`_push_only_props`) are not polled, but are taken from a status the device sends on its own. `accept_pushed(prop)` moves a prop there from the poll list. They count as detected, and `apply_capabilities()` gates them like polled props. Only `ElcAll` uses this, on a unit that answers `ElcEn=1` over a transport that delivers pushes. See [protocol.md](protocol.md#energy-metering).
+- Push-only props (`_push_only_props`) are not polled, but are taken from a status the device sends on its own. `accept_pushed(prop)` moves a prop there from the poll list. They count as answered, and `apply_capabilities()` gates them like polled props. Only `ElcAll` uses this, on a unit that answers `ElcEn=1` over a transport that delivers pushes. See [protocol.md](protocol.md#energy-metering).
 
 ## Detection and capabilities
 
@@ -132,7 +132,7 @@ A device polls and writes only the props that its configured features and climat
 - Entry setup passes the list to `GreeDevice`. The config flow does not, so a device bound in the flow keeps every prop.
 - Detection does not use the list. The bind asks for the full poll list and prunes on what the device answered. Only after that does `apply_capabilities()` take the other props out of the poll list.
 - A second bind of the same object keeps the detection of the props outside the list, because it can no longer see them.
-- `Feature.supported()` uses the list, and decides on the entities and on what is written. `Feature.offered()` does not. The options form uses `offered()` for the features field, the climate options and setpoint memory, because Edit device reuses the running device to skip a bind. A feature the user turned off, or an option left empty, is still offered there.
+- `Feature.used()` uses the list, and decides on the entities and on what is written. `Feature.offered()` does not. The options form uses `offered()` for the features field, the climate options and setpoint memory, because Edit device reuses the running device to skip a bind. A feature the user turned off, or an option left empty, is still offered there.
 - A change of the features or the options reloads the entry, which builds the device again with the new list.
 - The beeper columns are only sent with the beeper feature. The three features Sleep, Smart Heat 8°C and Energy Saving turn each other off, but only the ones the device supports. So no column outside the list is sent. Some units do not answer a command that holds the beeper columns or `StHt` (issue 633).
 
@@ -154,10 +154,10 @@ What a unit can do lives in feature components, in `aiogree/features/`. `device.
 | Question | Call | Used by |
 |---|---|---|
 | Does the unit have it? | `features.get(X)`, or None. `features[X]` raises `GreeFeatureUnavailable`, a `GreeError` | Another property of a feature, such as `TargetTemperature.step` |
-| Does the unit have it, and did the user configure it? | `features.supported(X)`, or None (issue 633) | Creating entities, a rule that writes its own column |
+| Does the unit have it, and did the user configure it? | `features.used(X)`, or None (issue 633) | Creating entities, a rule that writes its own column |
 | Can the user turn it on? | `features.offers(X)` | The options form |
 
-`supported()` needs one of the main columns of a feature, `offers()` needs all of them, and also the features in `needs`. `main_columns` leaves out a helper column, such as the target of humidity control.
+`used()` needs one of the main columns of a feature, `offers()` needs all of them, and also the features in `needs`. `main_columns` leaves out a helper column, such as the target of humidity control.
 
 The code outside `aiogree` asks for a feature and never for a column:
 

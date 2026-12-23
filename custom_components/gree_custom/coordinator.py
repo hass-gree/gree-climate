@@ -208,11 +208,7 @@ class GreeCoordinator(DataUpdateCoordinator[None]):
         the feature off. A frequency above 0 removes the issue.
         """
         compressor = self.device.features.get(CompressorFrequency)
-        if (
-            not self.compressor_feature
-            or compressor is None
-            or not compressor.supported()
-        ):
+        if not self.compressor_feature or compressor is None or not compressor.used():
             return
 
         if compressor.seen:

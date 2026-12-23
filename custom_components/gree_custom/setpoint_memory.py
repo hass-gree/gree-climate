@@ -38,7 +38,7 @@ def offers_setpoint_memory(device: GreeDevice, *, detected: bool = False) -> boo
         return False
     if detected:
         return device.features.offers(TargetTemperature)
-    return device.features.supported(TargetTemperature) is not None
+    return device.features.used(TargetTemperature) is not None
 
 
 class SetpointMemory:

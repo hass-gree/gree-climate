@@ -39,7 +39,7 @@ class Sleep(WritableFeature[SleepMode]):
     @override
     def value(self) -> SleepMode | None:
         """Return the sleep mode. The type decides when the two columns disagree."""
-        if not self.supported():
+        if not self.used():
             return None
         sleep_enabled = bool(self._read(self.on_column))
         mode = SleepMode(self._read(self.type_column) or SleepMode.disabled)
@@ -76,7 +76,7 @@ class Sleep(WritableFeature[SleepMode]):
         if (
             isinstance(source, FanAndTargetOverride)
             and source.value
-            and self.state.supports(self.on_column)
+            and self.state.uses(self.on_column)
         ):
             self.turn_off_for(source, SleepMode.disabled)
 
@@ -111,12 +111,12 @@ class FanAndTargetOverride(OnOffFeature):
         elif isinstance(source, Fan):
             turn_off = self.value and source.value not in (None, FanSpeed.auto)
         elif isinstance(source, Sleep):
-            turn_off = self.supported() and source.value not in (
+            turn_off = self.used() and source.value not in (
                 None,
                 SleepMode.disabled,
             )
         elif isinstance(source, FanAndTargetOverride):
-            turn_off = self.supported() and source.value
+            turn_off = self.used() and source.value
         else:
             return
         if turn_off:

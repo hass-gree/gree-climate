@@ -202,7 +202,7 @@ async def test_edit_device_offers_a_feature_the_running_device_does_not_poll(
     device._process_new_state({prop.value: "1" for prop in POLLED_PROPS})  # noqa: SLF001
     device._remove_unsupported_props()  # noqa: SLF001
 
-    assert not device.state.supports(GreeProp.FEAT_ENERGY_SAVING)
+    assert not device.state.uses(GreeProp.FEAT_ENERGY_SAVING)
 
     schema = setup_device_options_schema(
         hass, device, device_config[CONF_DEVICE_OPTIONS]
@@ -245,7 +245,7 @@ async def test_edit_device_offers_the_climate_options_the_device_does_not_poll(
         GreeProp.SWING_VERTICAL,
         GreeProp.SWING_HORIZONTAL,
     ):
-        assert not device.state.supports(prop), prop
+        assert not device.state.uses(prop), prop
 
     schema = setup_device_options_schema(hass, device, device_options)
     fields = {str(key.schema): value for key, value in schema.schema.items()}

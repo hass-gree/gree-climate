@@ -342,9 +342,9 @@ class EnergyTotal(Feature[float]):
         """
         state = self.state
         state.invalidate_missing_property_group([self.enabled_column])
-        if not state.detects(self.enabled_column):
+        if not state.answers(self.enabled_column):
             state.invalidate_missing_property_group([self.total_column])
-        elif not state.detects(self.total_column):
+        elif not state.answers(self.total_column):
             transport = self.device.transport
             if transport is not None and transport.pushes_status:
                 state.accept_pushed(self.total_column)

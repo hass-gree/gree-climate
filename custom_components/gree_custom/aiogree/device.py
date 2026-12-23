@@ -226,12 +226,27 @@ class GreeDevice:
     def _filter_features(self) -> None:
         """Keep the features whose columns the unit answered at bind.
 
-        This is detection, not support, so a feature the user turned off stays.
+        The configuration does not count, so a feature the user turned off stays.
         The beeper is only written, so it always counts as answered and stays.
         An empty status reply never gets here: the prune before it raises.
         """
         self._features = self._kind_features.keep(lambda feature: feature.answered())
-        _LOGGER.debug("[%s] Features: %s", self.unique_id, self._features)
+        _LOGGER.debug(
+            "[%s] Features the unit answered: %s", self.unique_id, self._features
+        )
+        _LOGGER.debug(
+            "[%s] Features in use, with the columns in use: %s",
+            self.unique_id,
+            {
+                type(feature).__name__: [
+                    str(column)
+                    for column in feature.columns
+                    if self._state.uses(column)
+                ]
+                for feature in self._features
+                if feature.used()
+            },
+        )
 
     @property
     def features(self) -> FeatureSet:
@@ -663,12 +678,12 @@ class GreeDevice:
 
         data["info"] = info
         data["kind"] = asdict(self.kind)
-        # The features the unit answered. One that is not supported is not
+        # The features the unit answered. One that is not used is not
         # configured by the user, so it is not polled or written.
         data["features"] = {
             type(feature).__name__: {
                 "columns": [str(column) for column in feature.columns],
-                "supported": feature.supported(),
+                "used": feature.used(),
             }
             for feature in self._features
         }

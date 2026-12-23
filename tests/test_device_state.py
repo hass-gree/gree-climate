@@ -1,7 +1,7 @@
 """Tests for `DeviceState`, the local copy of what a device reports.
 
 Pure state handling, no socket. The rules that matter here are which value a
-read returns, when a property counts as supported, and when a property is
+read returns, when a property is used, and when a property is
 dropped from polling. A property only ever leaves the poll list, it never
 comes back, so a wrong drop is permanent for the life of the object.
 
@@ -100,27 +100,27 @@ def test_setting_an_unsupported_property_is_refused(
 
 def test_the_beeper_is_supported_with_every_capability(state: DeviceState) -> None:
     """The beeper is never reported by the device but is settable."""
-    assert state.supports(GreeProp.BEEPER)
-    assert state.supports(GreeProp.BEEPER_NEW)
+    assert state.uses(GreeProp.BEEPER)
+    assert state.uses(GreeProp.BEEPER_NEW)
 
 
 def test_the_beeper_follows_the_capabilities() -> None:
     """Without the beeper feature the beeper columns are not settable (issue 633)."""
     state = DeviceState(device_id=DEVICE_ID, capabilities=[GreeProp.POWER])
 
-    assert not state.supports(GreeProp.BEEPER)
-    assert not state.supports(GreeProp.BEEPER_NEW)
-    assert state.detects(GreeProp.BEEPER)
-    assert state.detects(GreeProp.BEEPER_NEW)
+    assert not state.uses(GreeProp.BEEPER)
+    assert not state.uses(GreeProp.BEEPER_NEW)
+    assert state.answers(GreeProp.BEEPER)
+    assert state.answers(GreeProp.BEEPER_NEW)
 
 
-def test_a_property_outside_the_capabilities_is_not_supported() -> None:
+def test_a_property_outside_the_capabilities_is_not_used() -> None:
     """A capability list from the config entry can narrow what may be set."""
     state = DeviceState(device_id=DEVICE_ID, capabilities=[GreeProp.POWER])
     seed(state, {GreeProp.POWER: 1, GreeProp.FEAT_LIGHT: 1})
 
-    assert state.supports(GreeProp.POWER)
-    assert not state.supports(GreeProp.FEAT_LIGHT)
+    assert state.uses(GreeProp.POWER)
+    assert not state.uses(GreeProp.FEAT_LIGHT)
 
 
 def test_detection_ignores_the_capabilities() -> None:
@@ -139,11 +139,11 @@ def test_detection_ignores_the_capabilities() -> None:
 
     assert set(state.polled_properties) == {GreeProp.POWER, GreeProp.OP_MODE}
     assert GreeProp.FEAT_LIGHT not in state.raw
-    assert state.detects(GreeProp.FEAT_LIGHT)
-    assert not state.supports(GreeProp.FEAT_LIGHT)
-    assert state.detects(GreeProp.POWER)
-    assert state.supports(GreeProp.POWER)
-    assert not state.detects(GreeProp.FEAT_HEALTH)
+    assert state.answers(GreeProp.FEAT_LIGHT)
+    assert not state.uses(GreeProp.FEAT_LIGHT)
+    assert state.answers(GreeProp.POWER)
+    assert state.uses(GreeProp.POWER)
+    assert not state.answers(GreeProp.FEAT_HEALTH)
 
 
 def test_a_later_bind_keeps_the_detection_outside_the_capabilities() -> None:
@@ -162,8 +162,8 @@ def test_a_later_bind_keeps_the_detection_outside_the_capabilities() -> None:
 
     assert set(state.polled_properties) == {GreeProp.POWER, GreeProp.OP_MODE}
     assert GreeProp.FEAT_LIGHT not in state.raw
-    assert state.detects(GreeProp.FEAT_LIGHT)
-    assert not state.supports(GreeProp.FEAT_LIGHT)
+    assert state.answers(GreeProp.FEAT_LIGHT)
+    assert not state.uses(GreeProp.FEAT_LIGHT)
 
 
 def test_update_and_clear_pending(state: DeviceState) -> None:
