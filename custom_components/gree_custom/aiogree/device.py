@@ -1136,11 +1136,20 @@ class GreeDevice:
         if raw_c is None:
             return None
 
-        return int(
-            self._temp_processors_telemetry[prop].evaluate(
-                raw_c, assume_offset=self._room_has_offset()
-            )
+        resolver = self._temp_processors_telemetry[prop]
+        room_has_offset = self._room_has_offset()
+
+        # A unit that starts up answers 0 until it has a reading (issue 699).
+        # With the offset that is -40 degrees. The resolver must not see it,
+        # because it would decide "no offset" until the next start. Without
+        # the offset, 0 is a normal coil temperature.
+        has_offset = (
+            resolver.has_offset if resolver.has_offset is not None else room_has_offset
         )
+        if raw_c == 0 and has_offset is not False:
+            return None
+
+        return int(resolver.evaluate(raw_c, assume_offset=room_has_offset))
 
     @property
     def compressor_temperature_c(self) -> int | None:
