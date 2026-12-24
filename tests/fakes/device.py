@@ -347,6 +347,10 @@ class FakeGreeDevice(asyncio.DatagramProtocol):
 
         return self.handle_pack(envelope, pack)
 
+    def go_offline(self, seconds: float) -> None:
+        """Answer nothing at all for this many seconds, on UDP and on MQTT."""
+        self._down_until = time.monotonic() + seconds
+
     def is_down(self) -> bool:
         """Return True while a crash_above request keeps the device off the network."""
         return time.monotonic() < self._down_until

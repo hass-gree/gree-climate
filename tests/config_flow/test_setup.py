@@ -7,6 +7,8 @@ See `conftest.py` for what is real and what is faked.
 # A test takes a fixture as an argument with the same name. That is the
 # pytest pattern, not shadowing.
 
+import asyncio
+from collections.abc import Callable
 import copy
 import logging
 from typing import Any
@@ -14,9 +16,15 @@ from typing import Any
 from aiomqtt.exceptions import MqttConnectError, MqttError
 import pytest
 
-from custom_components.gree_custom import helpers as gree_helpers
+from custom_components import gree_custom as gree_init
+from custom_components.gree_custom import (
+    diagnostics as gree_diagnostics,
+    helpers as gree_helpers,
+)
 from custom_components.gree_custom.aiogree import transport_mqtt
 from custom_components.gree_custom.aiogree.api import GreeDiscoveredDevice
+from custom_components.gree_custom.aiogree.device import GreeDevice
+from custom_components.gree_custom.aiogree.errors import GreeConnectionError
 from custom_components.gree_custom.aiogree.transport_mqtt import GreeMqttTransport
 from custom_components.gree_custom.aiogree.transport_udp import GreeUdpTransport
 from custom_components.gree_custom.config_schema import CONFIG_SCHEMA
@@ -29,6 +37,7 @@ from custom_components.gree_custom.const import (
     CONF_DEVICES,
     CONF_EXTRA_SCAN_HOSTS,
     CONF_MAC_CONTROLLER_CLOUD,
+    CONF_MAX_ONLINE_ATTEMPTS,
     CONF_PREFER_CLOUD,
     CONF_UID,
     CONFENTRY_ID_LOCAL_ONLY,
@@ -43,10 +52,17 @@ from homeassistant.config_entries import (
     ConfigEntry,
     ConfigEntryState,
 )
-from homeassistant.const import CONF_DISCOVERY, CONF_HOST, CONF_NAME, CONF_PORT
+from homeassistant.const import (
+    CONF_DISCOVERY,
+    CONF_HOST,
+    CONF_NAME,
+    CONF_PORT,
+    CONF_TIMEOUT,
+)
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import ConfigEntryNotReady
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.setup import async_setup_component
 from tests.config_flow.conftest import (
     CLOUD_LOGIN,
@@ -549,8 +565,8 @@ async def test_a_failed_parallel_bind_leaves_no_unit_on_a_transport(
     """Issue 686 with the parallel bind of issue 635.
 
     B fails after its bind while A binds at the same time. B takes itself off
-    its transport, and Home Assistant shuts down the coordinator of A, so no
-    transport of the failed setup still holds a unit.
+    its transport, so no transport holds B. A still loads, and B is tried
+    again in the background.
     """
     transports: list[GreeUdpTransport] = []
     real_init = GreeUdpTransport.__init__
@@ -573,29 +589,33 @@ async def test_a_failed_parallel_bind_leaves_no_unit_on_a_transport(
     await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done()
 
-    assert entry.state is ConfigEntryState.SETUP_RETRY
+    assert entry.state is ConfigEntryState.LOADED
+    assert list(entry.runtime_data) == [MAC_A]
     assert len(transports) == 2
-    assert all(not t.connections for t in transports)
-    assert not gree.open_udp()
+    assert [t for t in transports if t.connections] == [
+        entry.runtime_data[MAC_A].device.transport
+    ]
+    gree.assert_only_entry_connections()
 
 
 async def test_a_failed_bind_closes_the_mqtt_transport(
     hass: HomeAssistant, gree: GreeEnv, cloud_entry: ConfigEntry
 ) -> None:
-    """B connects over MQTT but its bind fails, so setup retries later.
+    """B connects over MQTT but its bind fails, so B is tried again later.
 
     Regression for issue 686: no device was bound to the MQTT transport, so
-    no coordinator closed it, and the client stayed connected next to the one
-    of the next try.
+    no coordinator closed it, and the client stayed connected. A works on the
+    LAN, so the entry loads with A only.
     """
     # Every status read comes back empty, so the bind stops on GreeProtocolError
     gree.devices[MAC_B].max_columns = 0
     await hass.config_entries.async_reload(cloud_entry.entry_id)
     await hass.async_block_till_done()
 
-    assert cloud_entry.state is ConfigEntryState.SETUP_RETRY
+    assert cloud_entry.state is ConfigEntryState.LOADED
+    assert list(cloud_entry.runtime_data) == [MAC_A]
     assert not gree.open_mqtt()
-    assert not gree.open_udp()
+    gree.assert_only_entry_connections()
 
 
 async def test_a_failed_first_refresh_closes_the_mqtt_transport(
@@ -604,10 +624,11 @@ async def test_a_failed_first_refresh_closes_the_mqtt_transport(
     cloud_entry: ConfigEntry,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """B binds over MQTT, then its first refresh fails, so setup retries later.
+    """B binds over MQTT, then its first refresh fails, so B is tried again later.
 
     Regression for issue 686: the coordinator of B unbinds B, but that only
-    unsubscribes. The MQTT client stayed connected.
+    unsubscribes. The MQTT client stayed connected. A works on the LAN, so
+    the entry loads with A only.
     """
     real_first_refresh = GreeCoordinator.async_config_entry_first_refresh
 
@@ -622,9 +643,10 @@ async def test_a_failed_first_refresh_closes_the_mqtt_transport(
     await hass.config_entries.async_reload(cloud_entry.entry_id)
     await hass.async_block_till_done()
 
-    assert cloud_entry.state is ConfigEntryState.SETUP_RETRY
+    assert cloud_entry.state is ConfigEntryState.LOADED
+    assert list(cloud_entry.runtime_data) == [MAC_A]
     assert not gree.open_mqtt()
-    assert not gree.open_udp()
+    gree.assert_only_entry_connections()
 
 
 async def test_a_lost_mqtt_link_during_setup_retries_the_setup(
@@ -711,3 +733,366 @@ async def test_a_new_address_found_by_discovery_is_saved(
         CONF_DEVICE_CONNECTION_LOCAL
     ]
     assert old_local[CONF_HOST] != new_host
+
+
+def fast_timeouts(
+    hass: HomeAssistant, entry: ConfigEntry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Make a quiet unit fail after 1 s, not after 3 tries of 10 s.
+
+    The next setup of the entry reads the new values. Discovery for a new
+    address also waits less.
+    """
+    data = copy.deepcopy(dict(entry.data))
+    for dev_config in data[CONF_DEVICES].values():
+        local = dev_config[CONF_DEVICE_CONNECTION].get(CONF_DEVICE_CONNECTION_LOCAL)
+        if local:
+            local[CONF_TIMEOUT] = 1
+            local[CONF_MAX_ONLINE_ATTEMPTS] = 1
+    hass.config_entries.async_update_entry(entry, data=data)
+    monkeypatch.setattr(gree_helpers, "DEFAULT_DISCOVERY_TIMEOUT", 0.2)
+
+
+async def wait_for(condition: Callable[[], bool], hass: HomeAssistant) -> None:
+    """Wait up to 10 s until the condition is true."""
+    for _ in range(200):
+        if condition():
+            return
+        await asyncio.sleep(0.05)
+        await hass.async_block_till_done()
+    assert condition()
+
+
+async def test_a_lone_unit_that_does_not_answer_retries_the_setup(
+    hass: HomeAssistant, gree: GreeEnv, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Issue 670: the unit is quiet when Home Assistant starts.
+
+    Before, the entry loaded without a coordinator for it, and nothing tried
+    again until a manual reload. Now the entry has nothing to set up, so Home
+    Assistant retries the setup until the unit answers.
+    """
+    unit_a = gree.devices[MAC_A]
+    host_a = await gree.start_udp(unit_a)
+    entry = await add_entry(hass, ["local"], [MAC_A], [host_a])
+    fast_timeouts(hass, entry, monkeypatch)
+
+    unit_a.ignore_first = len(unit_a.requests) + 1_000_000
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert entry.state is ConfigEntryState.SETUP_RETRY
+    assert not gree.open_udp()
+
+
+async def test_a_quiet_unit_next_to_a_working_one_is_bound_when_it_answers(
+    hass: HomeAssistant, gree: GreeEnv, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Issue 670: one quiet unit must not block the others, nor stay dead.
+
+    A works at once. B is tried again in the background, and when it answers,
+    the entry reloads with both.
+    """
+    monkeypatch.setattr(gree_init, "UNREACHABLE_RETRY_MIN", 0.05)
+    unit_a = gree.devices[MAC_A]
+    unit_b = gree.devices[MAC_B]
+    host_a = await gree.start_udp(unit_a)
+    host_b = await gree.start_udp(unit_b)
+    entry = await add_entry(hass, ["local"], [MAC_A, MAC_B], [host_a, host_b])
+    fast_timeouts(hass, entry, monkeypatch)
+
+    unit_b.ignore_first = len(unit_b.requests) + 1_000_000
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert entry.state is ConfigEntryState.LOADED
+    assert list(entry.runtime_data) == [MAC_A]
+
+    unit_b.ignore_first = 0
+    for _ in range(200):
+        await asyncio.sleep(0.05)
+        await hass.async_block_till_done()
+        if list(entry.runtime_data) == [MAC_A, MAC_B]:
+            break
+
+    assert entry.state is ConfigEntryState.LOADED
+    assert list(entry.runtime_data) == [MAC_A, MAC_B]
+    gree.assert_only_entry_connections()
+
+
+async def test_a_unit_that_fails_in_the_reload_does_not_stop_the_others(
+    hass: HomeAssistant, gree: GreeEnv, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """B answers the background try, then sends no status in the reload.
+
+    Before, the reload failed, so A was unavailable too, and the next try came
+    after 30 s again. Now the entry loads with A, and the wait doubles.
+    """
+    monkeypatch.setattr(gree_init, "UNREACHABLE_RETRY_MIN", 0.05)
+    unit_a = gree.devices[MAC_A]
+    unit_b = gree.devices[MAC_B]
+    host_a = await gree.start_udp(unit_a)
+    host_b = await gree.start_udp(unit_b)
+    entry = await add_entry(hass, ["local"], [MAC_A, MAC_B], [host_a, host_b])
+    fast_timeouts(hass, entry, monkeypatch)
+
+    unit_b.ignore_first = len(unit_b.requests) + 1_000_000
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert list(entry.runtime_data) == [MAC_A]
+
+    # B answers the background try, then sends empty status replies
+    real_reload = hass.config_entries.async_schedule_reload
+    delays = hass.data[gree_init.DATA_RETRY_DELAYS]
+    # The wait each task stores for the next task, at each reload
+    reloads: list[float] = []
+
+    def reload_with_empty_status(entry_id: str) -> None:
+        if not reloads:
+            unit_b.max_columns = 0
+        reloads.append(delays[entry_id])
+        real_reload(entry_id)
+
+    monkeypatch.setattr(
+        hass.config_entries, "async_schedule_reload", reload_with_empty_status
+    )
+    unit_b.ignore_first = 0
+    await wait_for(lambda: bool(reloads), hass)
+    await hass.async_block_till_done()
+
+    assert entry.state is ConfigEntryState.LOADED
+    assert list(entry.runtime_data) == [MAC_A]
+    assert entry.runtime_data[MAC_A].last_update_success
+    assert delays[entry.entry_id] == pytest.approx(0.1)
+
+    unit_b.max_columns = None
+    await wait_for(lambda: list(entry.runtime_data) == [MAC_A, MAC_B], hass)
+
+    assert entry.state is ConfigEntryState.LOADED
+    # The task after the reload started from the stored wait, not from 0.05
+    assert reloads == [pytest.approx(0.1), pytest.approx(0.2)]
+    assert entry.entry_id not in delays
+    gree.assert_only_entry_connections()
+
+
+async def test_a_unit_without_a_first_status_does_not_stop_the_others(
+    hass: HomeAssistant, gree: GreeEnv, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """B takes the bind, but its first status read fails.
+
+    Before, the first refresh raised ConfigEntryNotReady for the whole entry.
+    """
+    monkeypatch.setattr(gree_init, "UNREACHABLE_RETRY_MIN", 0.05)
+    unit_a = gree.devices[MAC_A]
+    unit_b = gree.devices[MAC_B]
+    host_a = await gree.start_udp(unit_a)
+    host_b = await gree.start_udp(unit_b)
+    entry = await add_entry(hass, ["local"], [MAC_A, MAC_B], [host_a, host_b])
+
+    real_fetch = GreeDevice.fetch_device_status
+    failures: list[str] = []
+
+    async def fetch_fails_once_for_b(
+        self: GreeDevice, first_fetch: bool = False
+    ) -> None:
+        # The bind reads with first_fetch, the coordinator without
+        if self.mac_address == MAC_B and not first_fetch and not failures:
+            failures.append(self.mac_address)
+            raise GreeConnectionError("no status")
+        await real_fetch(self, first_fetch=first_fetch)
+
+    monkeypatch.setattr(GreeDevice, "fetch_device_status", fetch_fails_once_for_b)
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert failures == [MAC_B]
+    assert entry.state is ConfigEntryState.LOADED
+    assert MAC_A in entry.runtime_data
+
+    await wait_for(lambda: list(entry.runtime_data) == [MAC_A, MAC_B], hass)
+    gree.assert_only_entry_connections()
+
+
+async def test_an_unload_during_a_background_try_closes_its_mqtt_client(
+    hass: HomeAssistant, gree: GreeEnv, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The background try for B goes to MQTT when the local bind fails.
+
+    No coordinator uses MQTT, so the unload did not close that client.
+    """
+    monkeypatch.setattr(gree_init, "UNREACHABLE_RETRY_MIN", 0.05)
+    unit_a = gree.devices[MAC_A]
+    unit_b = gree.devices[MAC_B]
+    host_a = await gree.start_udp(unit_a)
+    host_b = await gree.start_udp(unit_b)
+    entry = await add_entry(hass, ["cloud", "local"], [MAC_A, MAC_B], [host_a, host_b])
+    fast_timeouts(hass, entry, monkeypatch)
+
+    # B takes the bind, but sends no status, so only A gets a coordinator
+    unit_b.answer_status = False
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert list(entry.runtime_data) == [MAC_A]
+    assert not gree.open_mqtt()
+
+    # B is off now: the local bind fails, and the try waits on MQTT
+    unit_b.go_offline(1_000)
+    await wait_for(lambda: bool(gree.open_mqtt()), hass)
+
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert not gree.open_mqtt()
+    assert not gree.open_udp()
+
+
+async def test_the_background_try_finds_a_unit_at_a_new_address(
+    hass: HomeAssistant, gree: GreeEnv, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """B comes back at a new address. Before, only DHCP or a reload found it."""
+    monkeypatch.setattr(gree_init, "UNREACHABLE_RETRY_MIN", 0.05)
+    unit_a = gree.devices[MAC_A]
+    unit_b = gree.devices[MAC_B]
+    host_a = await gree.start_udp(unit_a)
+    host_b = await gree.start_udp(unit_b)
+    entry = await add_entry(hass, ["local"], [MAC_A, MAC_B], [host_a, host_b])
+    fast_timeouts(hass, entry, monkeypatch)
+
+    unit_b.ignore_first = len(unit_b.requests) + 1_000_000
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert list(entry.runtime_data) == [MAC_A]
+
+    unit_b.close()
+    new_host = await gree.start_udp(unit_b)
+    unit_b.ignore_first = 0
+
+    async def discover(**_kwargs: Any) -> list[GreeDiscoveredDevice]:
+        return [GreeDiscoveredDevice(mac=MAC_B, host=new_host)]
+
+    async def no_addresses(_hass: HomeAssistant) -> list[str]:
+        return []
+
+    monkeypatch.setattr(gree_helpers, "gree_discover_devices", discover)
+    monkeypatch.setattr(gree_helpers, "get_discovery_addresses", no_addresses)
+    await wait_for(lambda: list(entry.runtime_data) == [MAC_A, MAC_B], hass)
+
+    local = entry.data[CONF_DEVICES][MAC_B][CONF_DEVICE_CONNECTION][
+        CONF_DEVICE_CONNECTION_LOCAL
+    ]
+    assert local[CONF_HOST] == new_host
+    gree.assert_only_entry_connections()
+
+
+async def test_diagnostics_of_an_entry_that_waits_for_a_retry(
+    hass: HomeAssistant, gree: GreeEnv, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The entry has no runtime data then. Before, diagnostics raised."""
+    unit_a = gree.devices[MAC_A]
+    host_a = await gree.start_udp(unit_a)
+    entry = await add_entry(hass, ["local"], [MAC_A], [host_a])
+    fast_timeouts(hass, entry, monkeypatch)
+
+    unit_a.ignore_first = len(unit_a.requests) + 1_000_000
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert entry.state is ConfigEntryState.SETUP_RETRY
+
+    result = await gree_diagnostics.async_get_config_entry_diagnostics(hass, entry)
+    assert result["data"] == {}
+
+    device = registry_device(hass, entry, MAC_A)
+    assert device is not None
+    result = await gree_diagnostics.async_get_device_diagnostics(hass, entry, device)
+    assert result["data"] == ""
+
+
+async def test_a_unit_without_a_coordinator_can_be_removed(
+    hass: HomeAssistant, gree: GreeEnv, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """B did not answer at setup, so it has no coordinator.
+
+    Before, removing B from its device page did nothing. Now B goes, with its
+    repair issue, and the background task does not try B again.
+    """
+    monkeypatch.setattr(gree_init, "UNREACHABLE_RETRY_MIN", 0.05)
+    unit_a = gree.devices[MAC_A]
+    unit_b = gree.devices[MAC_B]
+    host_a = await gree.start_udp(unit_a)
+    host_b = await gree.start_udp(unit_b)
+    entry = await add_entry(hass, ["local"], [MAC_A, MAC_B], [host_a, host_b])
+    fast_timeouts(hass, entry, monkeypatch)
+
+    unit_b.ignore_first = len(unit_b.requests) + 1_000_000
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert list(entry.runtime_data) == [MAC_A]
+
+    device = registry_device(hass, entry, MAC_B)
+    assert device is not None
+    issue_id = f"{gree_init.ISSUE_DEVICE_CONNECTION_FAILED}_{entry.entry_id}_{MAC_B}"
+    issues = ir.async_get(hass)
+    assert issues.async_get_issue(DOMAIN, issue_id) is not None
+    reloads: list[str] = []
+    monkeypatch.setattr(hass.config_entries, "async_schedule_reload", reloads.append)
+
+    assert await gree_init.async_remove_config_entry_device(hass, entry, device)
+
+    assert list(entry.data[CONF_DEVICES]) == [MAC_A]
+    assert registry_device(hass, entry, MAC_B) is None
+    assert issues.async_get_issue(DOMAIN, issue_id) is None
+
+    # B answers now, but it is gone, so nothing reloads
+    unit_b.ignore_first = 0
+    await asyncio.sleep(0.5)
+    await hass.async_block_till_done()
+    assert not reloads
+    assert entry.state is ConfigEntryState.LOADED
+    gree.assert_only_entry_connections()
+
+
+async def test_the_unit_of_an_entry_that_waits_for_a_retry_can_be_removed(
+    hass: HomeAssistant, gree: GreeEnv, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The entry has no runtime data then. Before, the removal raised."""
+    unit_a = gree.devices[MAC_A]
+    unit_b = gree.devices[MAC_B]
+    host_a = await gree.start_udp(unit_a)
+    host_b = await gree.start_udp(unit_b)
+    entry = await add_entry(hass, ["local"], [MAC_A, MAC_B], [host_a, host_b])
+    fast_timeouts(hass, entry, monkeypatch)
+
+    unit_a.ignore_first = len(unit_a.requests) + 1_000_000
+    unit_b.ignore_first = len(unit_b.requests) + 1_000_000
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert entry.state is ConfigEntryState.SETUP_RETRY
+
+    device = registry_device(hass, entry, MAC_B)
+    assert device is not None
+    assert await gree_init.async_remove_config_entry_device(hass, entry, device)
+
+    assert list(entry.data[CONF_DEVICES]) == [MAC_A]
+
+
+async def test_a_stop_during_a_background_try_keeps_the_mqtt_link_of_the_others(
+    hass: HomeAssistant, gree: GreeEnv, cloud_entry: ConfigEntry
+) -> None:
+    """Home Assistant stops: it cancels the task while the entry is loaded.
+
+    The coordinators shut down after that, and B still uses the MQTT link.
+    The task must not close it, or the unbind of B fails.
+    """
+    # Every status read of A comes back empty, so only B gets a coordinator
+    gree.devices[MAC_A].max_columns = 0
+    await hass.config_entries.async_reload(cloud_entry.entry_id)
+    await hass.async_block_till_done()
+    assert list(cloud_entry.runtime_data) == [MAC_B]
+
+    name = f"{DOMAIN} retry unreachable units {cloud_entry.entry_id}"
+    tasks = [t for t in asyncio.all_tasks() if t.get_name() == name]
+    assert len(tasks) == 1
+    tasks[0].cancel()
+    await asyncio.gather(tasks[0], return_exceptions=True)
+
+    await cloud_entry.runtime_data[MAC_B].async_shutdown()

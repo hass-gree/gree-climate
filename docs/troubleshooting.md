@@ -36,7 +36,7 @@ The integration raises repair issues under **Settings** > **System** > **Repairs
 
 | Issue | Meaning | What to do |
 |---|---|---|
-| Device connection failed | The device did not answer during setup of the entry. | Work through the time out checks above. The issue clears when the device answers again. |
+| Device connection failed | The device did not answer during setup of the entry, or it sent an empty status. The other devices of the entry still work. The integration tries the device again, first after 30 seconds, then less often, up to every 5 minutes. When all devices of the entry fail, Home Assistant retries the whole entry. | Work through the time out checks above. When the device answers again, the entry reloads by itself, and the issue clears. |
 | YAML import failed | An item in the `gree_custom:` block could not be imported. The text says why. | Fix the YAML and restart. Common causes: a device that is already in another entry, a wrong MAC, a failed cloud login. |
 | Update your Gree configuration from 4.x | Devices still come from the 4.x `gree:` block, or from 4.x UI entries while YAML manages the local devices. They work. | Comment out the `gree:` block, paste the block from the issue into `configuration.yaml` and restart. See [Legacy gree: block](configuration.md#legacy-gree-block). |
 | Remove the old Gree 4.x files | The folder `custom_components/gree` from 4.x is still installed. The old 4.x entries are disabled. | Delete the folder and restart. The old entries stay disabled. |

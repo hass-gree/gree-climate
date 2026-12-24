@@ -14,13 +14,19 @@ from .helpers import get_vrf_controller_mac, get_vrf_sub_units
 _LOGGER = logging.getLogger(__name__)
 
 
+def _coordinators(entry: GreeConfigEntry) -> dict[str, GreeCoordinator]:
+    """Return the coordinators of the entry, none while it waits for a retry."""
+    return getattr(entry, "runtime_data", None) or {}
+
+
 async def async_get_config_entry_diagnostics(
     hass: HomeAssistant, entry: GreeConfigEntry
 ) -> dict[str, Any]:
     """Return diagnostics for a config entry."""
     _LOGGER.debug("Getting entry diagnostics")
 
-    coordinators: dict[str, GreeCoordinator] = entry.runtime_data
+    # An entry that waits for a setup retry has no runtime data yet
+    coordinators: dict[str, GreeCoordinator] = _coordinators(entry)
 
     data: dict[str, Any] = {}
     for i, c in coordinators.items():
@@ -48,7 +54,7 @@ async def async_get_device_diagnostics(
         sub_units = get_vrf_sub_units(entry.data.get(CONF_DEVICES, {}))
         sub_unit_data: dict[str, Any] = {}
         for sub_mac in sorted(sub_units.get(controller_mac, set())):
-            sub_coordinator: GreeCoordinator | None = entry.runtime_data.get(sub_mac)
+            sub_coordinator: GreeCoordinator | None = _coordinators(entry).get(sub_mac)
             sub_unit_data[sub_mac] = (
                 sub_coordinator.get_coordinator_diagnostics() if sub_coordinator else ""
             )
@@ -70,7 +76,7 @@ async def async_get_device_diagnostics(
     if not mac:
         raise RuntimeError(f"No MAC found for the device: {device.identifiers}")
 
-    coordinator: GreeCoordinator | None = entry.runtime_data.get(mac, None)
+    coordinator: GreeCoordinator | None = _coordinators(entry).get(mac, None)
 
     return {
         "device": device.dict_repr,
