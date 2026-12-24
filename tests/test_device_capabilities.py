@@ -4,15 +4,13 @@ A device only polls and writes the props that its configured features need
 (issue 609). Some units do not answer a command that holds the beeper columns
 or StHt (issue 633), so turning a feature off must keep its columns out.
 
-Several props are shared or belong to more than one map in const.py. A wrong
-rule here drops a prop that a sensor, the climate entity or a zone needs, and
-nothing else would show it.
+The props come from the default columns of the feature classes, and several
+are shared by two features. A wrong rule here drops a prop that a sensor, the
+climate entity or a zone needs, and nothing else would show it.
 """
 
 from custom_components.gree_custom.aiogree.api import GreeProp
 from custom_components.gree_custom.const import (
-    ATTR_FEATURES_TO_PROP_MAP,
-    ATTR_SENSORS_TO_PROP_MAP,
     CONF_DEVICE_OPTIONS,
     CONF_FAN_MODES,
     CONF_FEATURES,
@@ -22,6 +20,7 @@ from custom_components.gree_custom.const import (
     CONF_SWING_MODES,
     DEFAULT_FAN_MODES,
     DEFAULT_SUPPORTED_FEATURES,
+    FEATURE_CLASSES,
     GATTR_BEEPER,
     GATTR_COMPRESSOR_RUNNING,
     GATTR_FEAT_AUXILIARY_HEAT,
@@ -66,7 +65,7 @@ def capabilities(features: list[str]) -> set[GreeProp]:
 
 def test_every_feature_on_keeps_every_prop() -> None:
     """With all features on, nothing is left out."""
-    assert capabilities(list(ATTR_FEATURES_TO_PROP_MAP)) == set(GreeProp)
+    assert capabilities(list(FEATURE_CLASSES)) == set(GreeProp)
 
 
 def test_no_feature_on_leaves_out_only_the_feature_props() -> None:
@@ -111,10 +110,20 @@ def test_sensors_units_and_climate_props_are_never_left_out() -> None:
     """Props that no feature turns off stay, also with no feature on."""
     kept = capabilities([])
 
-    for props in ATTR_SENSORS_TO_PROP_MAP.values():
-        assert set(props) <= kept
-
     assert {
+        GreeProp.SENSOR_INDOOR_TEMPERATURE_1,
+        GreeProp.SENSOR_INDOOR_TEMPERATURE_2,
+        GreeProp.SENSOR_OUTSIDE_TEMPERATURE_1,
+        GreeProp.SENSOR_OUTSIDE_TEMPERATURE_2,
+        GreeProp.SENSOR_HUMIDITY_1,
+        GreeProp.SENSOR_HUMIDITY_2,
+        GreeProp.SENSOR_FAULT,
+        GreeProp.SENSOR_COMPRESSOR_FREQUENCY,
+        GreeProp.SENSOR_COMPRESSOR_TEMPERATURE,
+        GreeProp.SENSOR_INDOOR_COIL_TEMPERATURE,
+        GreeProp.SENSOR_OUTDOOR_COIL_TEMPERATURE,
+        GreeProp.SENSOR_ENERGY_ENABLED,
+        GreeProp.SENSOR_ENERGY_TOTAL,
         GreeProp.OP_MODE,
         GreeProp.FAN_SPEED,
         GreeProp.SWING_HORIZONTAL,

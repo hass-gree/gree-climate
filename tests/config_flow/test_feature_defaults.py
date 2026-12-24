@@ -13,10 +13,9 @@ UV Lamp is on by default, like Health: a unit without the lamp leaves
 answers the column (issue 585).
 """
 
-from unittest.mock import MagicMock
-
-from custom_components.gree_custom.aiogree.api import POLLED_PROPS, DeviceType, GreeProp
+from custom_components.gree_custom.aiogree.api import POLLED_PROPS, GreeProp
 from custom_components.gree_custom.aiogree.device import GreeDevice
+from custom_components.gree_custom.aiogree.features.temperature import TargetTemperature
 from custom_components.gree_custom.config_schema import setup_device_options_schema
 from custom_components.gree_custom.const import (
     CONF_DEVICE_OPTIONS,
@@ -46,13 +45,13 @@ from custom_components.gree_custom.switch import SWITCH_TYPES
 from homeassistant.core import HomeAssistant
 
 
-def _unit_with_every_prop() -> MagicMock:
+def _unit_with_every_prop(*without: GreeProp) -> GreeDevice:
     """Return a unit that answers every property, as many units do for AssHt."""
-    device = MagicMock()
-    device.name = "Unit"
-    device.device_type = DeviceType.AC_UNIT
-    device.supports_property.return_value = True
-    device.detects_property.return_value = True
+    device = GreeDevice(name="Unit", mac_addr="c03937a10001")
+    device._process_new_state(  # noqa: SLF001
+        {prop.value: "1" for prop in POLLED_PROPS if prop not in without}
+    )
+    device._remove_unsupported_props()  # noqa: SLF001
     return device
 
 
@@ -160,8 +159,7 @@ async def test_new_device_form_hides_uv_lamp_when_not_answered(
     hass: HomeAssistant,
 ) -> None:
     """A unit that leaves UvcControl out is not offered the feature."""
-    device = _unit_with_every_prop()
-    device.detects_property.side_effect = lambda prop: prop is not GreeProp.FEAT_UV_LAMP
+    device = _unit_with_every_prop(GreeProp.FEAT_UV_LAMP)
     schema = setup_device_options_schema(hass, device, None)
 
     default, options = _features_field(schema)
@@ -175,16 +173,13 @@ def test_uv_lamp_switch_needs_the_unit_to_answer_uvccontrol() -> None:
     """With the default features, the switch exists only when the column is answered."""
     default_config: dict = {CONF_DEVICE_OPTIONS: {}}
 
-    def keys(device: MagicMock) -> list[str]:
+    def keys(device: GreeDevice) -> list[str]:
         return [
             d.key for d in supported_descriptions(SWITCH_TYPES, device, default_config)
         ]
 
     with_lamp = _unit_with_every_prop()
-    without_lamp = _unit_with_every_prop()
-    without_lamp.supports_property.side_effect = lambda prop: (
-        prop is not GreeProp.FEAT_UV_LAMP
-    )
+    without_lamp = _unit_with_every_prop(GreeProp.FEAT_UV_LAMP)
 
     assert GATTR_FEAT_UV_LAMP in keys(with_lamp)
     assert GATTR_FEAT_UV_LAMP not in keys(without_lamp)
@@ -207,7 +202,7 @@ async def test_edit_device_offers_a_feature_the_running_device_does_not_poll(
     device._process_new_state({prop.value: "1" for prop in POLLED_PROPS})  # noqa: SLF001
     device._remove_unsupported_props()  # noqa: SLF001
 
-    assert not device.supports_property(GreeProp.FEAT_ENERGY_SAVING)
+    assert not device.state.uses(GreeProp.FEAT_ENERGY_SAVING)
 
     schema = setup_device_options_schema(
         hass, device, device_config[CONF_DEVICE_OPTIONS]
@@ -250,7 +245,7 @@ async def test_edit_device_offers_the_climate_options_the_device_does_not_poll(
         GreeProp.SWING_VERTICAL,
         GreeProp.SWING_HORIZONTAL,
     ):
-        assert not device.supports_property(prop), prop
+        assert not device.state.uses(prop), prop
 
     schema = setup_device_options_schema(hass, device, device_options)
     fields = {str(key.schema): value for key, value in schema.schema.items()}
@@ -296,8 +291,8 @@ async def test_edit_device_offers_half_degrees_the_device_does_not_poll(
     )
     device._remove_unsupported_props()  # noqa: SLF001
 
-    assert not device.supports_half_degrees
-    assert device.detects_half_degrees
+    assert not device.features[TargetTemperature].supports_half_degrees
+    assert device.features[TargetTemperature].detects_half_degrees
 
     schema = setup_device_options_schema(hass, device, device_options)
     fields = {str(key.schema) for key in schema.schema}

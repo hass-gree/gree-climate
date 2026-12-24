@@ -13,6 +13,8 @@ from pytest_homeassistant.common import MockConfigEntry
 import custom_components.gree_custom as gree_component
 from custom_components.gree_custom.aiogree.api import DeviceType
 from custom_components.gree_custom.aiogree.device import GreeDevice
+from custom_components.gree_custom.aiogree.features import KINDS
+from custom_components.gree_custom.aiogree.features.temperature import TargetTemperature
 from custom_components.gree_custom.config_flow import _copied_options
 from custom_components.gree_custom.config_schema import CONFIG_SCHEMA
 from custom_components.gree_custom.const import (
@@ -64,7 +66,7 @@ def device_step(entry: Any) -> float:
     The climate entity takes its step from here. The entity itself needs the
     native climate API of Home Assistant 2026.11, and the test pin is older.
     """
-    return entry.runtime_data[MAC_A].device.target_temperature_step
+    return entry.runtime_data[MAC_A].device.features[TargetTemperature].step
 
 
 async def test_the_option_sets_the_climate_step(
@@ -234,7 +236,7 @@ def test_a_converted_4x_device_keeps_half_degrees() -> None:
 
 def test_the_option_carries_over_to_the_next_zone() -> None:
     """One choice on the first zone fills the form of the next one."""
-    zone = cast(GreeDevice, SimpleNamespace(device_type=DeviceType.ZONE))
+    zone = cast(GreeDevice, SimpleNamespace(kind=KINDS[DeviceType.ZONE]))
     copied = _copied_options(zone, {CONF_NAME: "Zone 1", CONF_HALF_DEGREES: False})
 
     assert copied == {CONF_HALF_DEGREES: False}

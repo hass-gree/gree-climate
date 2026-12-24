@@ -114,6 +114,7 @@
                     "swing_horizontal_modes": "Modos de Oscilamento Horizontal",
                     "features": "Outras Funcionalidades e Modos",
                     "half_degrees": "Usar meios graus °C",
+                    "room_temperature_column": "Temperatura ambiente de",
                     "external_temperature_sensor": "Sensor de Temperatura",
                     "external_humidity_sensor": "Sensor de Humidade",
                     "restore_states": "Restaurar Entidades",
@@ -125,7 +126,8 @@
                     "external_humidity_sensor": "Se definido, substitui o sensor integrado de humidade interior do dispositivo",
                     "restore_states": "Se ativo, quando a integração é iniciada, o estado do dispositivo será reposto para o último estado observado na integração.",
                     "setpoint_memory": "Se ativo, a temperatura alvo de cada modo é memorizada e definida novamente quando o modo é alterado a partir do Home Assistant. Na unidade de AC de um controlador de zonas abrange todas as zonas, tal como o painel de parede. Em Automático, a unidade mantém a sua própria definição.",
-                    "half_degrees": "Define a temperatura alvo em incrementos de 0,5 °C. Ative apenas se o comando ou a app Gree conseguirem definir meios graus. Alguns dispositivos respondem a TemRec, StFahFlg, Add0.5 ou Add0.1 e guardam o meio grau, mas funcionam no grau inteiro: o Home Assistant mostra então 22,5 enquanto o dispositivo funciona a 22. Fahrenheit é sempre em graus inteiros."
+                    "half_degrees": "Define a temperatura alvo em incrementos de 0,5 °C. Ative apenas se o comando ou a app Gree conseguirem definir meios graus. Alguns dispositivos respondem a TemRec, StFahFlg, Add0.5 ou Add0.1 e guardam o meio grau, mas funcionam no grau inteiro: o Home Assistant mostra então 22,5 enquanto o dispositivo funciona a 22. Fahrenheit é sempre em graus inteiros.",
+                    "room_temperature_column": "A unidade fornece duas temperaturas ambiente. Automático usa TemSen, aquela pela qual a unidade se regula, exceto se esse valor não puder estar certo. No aquecimento, EnvTem é muitas vezes cerca de 3 °C mais alta. Escolha a que estiver mais próxima de um termómetro na divisão."
                 }
             },
             "reconfigure": {
@@ -456,6 +458,13 @@
                 "swing_middle": "Oscilação na região intermédia",
                 "swing_upper_middle": "Oscilação na região média-superior",
                 "swing_upper": "Oscilação na região superior"
+            }
+        },
+        "room_temperature_column": {
+            "options": {
+                "auto": "Automático",
+                "temsen": "TemSen",
+                "envtem": "EnvTem"
             }
         }
     },

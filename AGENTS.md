@@ -19,7 +19,7 @@ Older releases (4.x) used the domain `gree` and a different code base. `migratio
 
 | Task | Read |
 |---|---|
-| Find where code lives, how a device is set up, how state and availability work | [docs/architecture.md](docs/architecture.md) |
+| Find where code lives, how a device is set up, the feature components of each kind of unit, how state and availability work | [docs/architecture.md](docs/architecture.md) |
 | Touch encryption, requests, batching, discovery, MACs or cloud | [docs/protocol.md](docs/protocol.md) |
 | Read or change the config entry, add a config option | [docs/config-entry.md](docs/config-entry.md) |
 | Set up the devcontainer, run lint, test against a device, read debug logs, translations, releases | [docs/development.md](docs/development.md) |
@@ -37,7 +37,7 @@ Code:
 - Match the style of the code around you. Do not reformat lines you did not need to touch.
 - The version in `manifest.json` belongs to the maintainers. Do not change it in a normal PR unless asked.
 - `tests/` holds a pytest suite for the protocol layer, and `tests/config_flow/` tests the config flow inside a real Home Assistant, with a fake cloud and a fake MQTT broker. Run both with `pytest`. A change to `aiogree/` or to the config flow is expected to come with a test. See [docs/development.md](docs/development.md#testing).
-- The suite does not cover what the entities show, the services or the 4.x migration. For those, test against a real device or a fake one, and say in the PR which one you did.
+- The suite covers only a part of what the entities show, of the services and of the 4.x migration, see [What is not covered yet](docs/development.md#what-is-not-covered-yet). For the rest, test against a real device or a fake one, and say in the PR which one you did.
 
 Writing, for everything you produce in this repo:
 

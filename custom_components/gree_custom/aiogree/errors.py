@@ -63,3 +63,7 @@ class GreeSmartDryUnavailable(GreeUnsupportedState):
 
 class GreeHumidityControlTargetUnavailable(GreeUnsupportedState):
     """Humidity Control with a target humidity is only available in Cool with Normal Dry mode."""
+
+
+class GreeFeatureUnavailable(GreeError):
+    """The device has no such feature, or the feature has no device yet."""

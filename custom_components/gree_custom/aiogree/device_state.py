@@ -17,7 +17,7 @@ from .const import HELD_VALUE_TTL
 _LOGGER = logging.getLogger(__name__)
 
 # Props that are only written, never read: the beeper. A device never reports
-# them, so they count as detected on every device.
+# them, so they count as answered on every device.
 WRITE_ONLY_PROPS: frozenset[GreeProp] = frozenset(GreeProp) - frozenset(POLLED_PROPS)
 
 
@@ -61,7 +61,7 @@ class DeviceState:
 
         # What the device answered at bind, whatever the capabilities. None
         # until the first bind is done, see apply_capabilities.
-        self._detected: frozenset[GreeProp] | None = None
+        self._answered: frozenset[GreeProp] | None = None
 
     #
     # State access
@@ -102,7 +102,7 @@ class DeviceState:
 
     def set(self, prop: GreeProp, value: int) -> None:
         """Set the pending state value of a property."""
-        if self.supports(prop):
+        if self.uses(prop):
             _LOGGER.debug("[%s] Setting property %s: %d", self._device_id, prop, value)
             # A plain int, so an enum such as FanSpeed does not show in the
             # Set Pack log as <FanSpeed.auto: 0>.
@@ -120,6 +120,12 @@ class DeviceState:
         """Update the pending state with multiple property values."""
         for prop, value in values.items():
             self.set(prop, value)
+
+    def send_last(self, props: Iterable[GreeProp]) -> None:
+        """Move pending values to the end of the command, in this order."""
+        for prop in props:
+            if prop in self._pending:
+                self._pending[prop] = self._pending.pop(prop)
 
     def clear_pending(self) -> None:
         """Clear the pending state."""
@@ -146,20 +152,20 @@ class DeviceState:
     # Held values
     #
 
-    def hold(self, values: Mapping[GreeProp, int]) -> None:
+    def hold(self, values: Mapping[GreeProp, int], ttl: float = HELD_VALUE_TTL) -> None:
         """Keep showing values that were just sent, until the device confirms them.
 
         A VRF gateway can answer with its old cached state for a few seconds
         after a command. While a prop is held, `get()` returns the sent value
         instead of the reported one. The hold ends when the device reports the
-        sent value, or after `HELD_VALUE_TTL` seconds, after which the reported
-        value wins again. That way a command the device rejected is not shown
+        sent value, or after `ttl` seconds, after which the reported value wins
+        again. The default is `HELD_VALUE_TTL`. That way a command the device rejected is not shown
         for ever.
 
         Props that are not polled, like the beeper, are never reported, so
         they are not held.
         """
-        expires = self._clock() + HELD_VALUE_TTL
+        expires = self._clock() + ttl
         for prop, value in values.items():
             if prop in self._props_to_poll:
                 self._held[prop] = (value, expires)
@@ -252,10 +258,11 @@ class DeviceState:
     # Property helpers
     #
 
-    def supports(self, prop: GreeProp) -> bool:
-        """Return True if the prop can be read and written on this device.
+    def uses(self, prop: GreeProp) -> bool:
+        """Return True if this prop is in use: polled, read and written.
 
-        That is a prop the device reported and that is in the capabilities.
+        That is a prop the device answered and that is in the capabilities, so
+        a configured feature or option needs it.
         This assumes that the full state is updated at least once before this
         method is called. The beeper is never reported, so it only needs the
         capabilities.
@@ -264,15 +271,15 @@ class DeviceState:
             prop in self._raw or prop in WRITE_ONLY_PROPS
         )
 
-    def detects(self, prop: GreeProp) -> bool:
+    def answers(self, prop: GreeProp) -> bool:
         """Return True if the device answered the prop at bind.
 
-        Unlike supports(), this ignores the capabilities. Before the first
+        Unlike uses(), this ignores the capabilities. Before the first
         bind is done it falls back to what was reported so far.
         """
-        if self._detected is None:
+        if self._answered is None:
             return prop in self._raw or prop in WRITE_ONLY_PROPS
-        return prop in self._detected
+        return prop in self._answered
 
     def remove(self, prop: GreeProp) -> None:
         """Remove a property from being polled."""
@@ -303,8 +310,8 @@ class DeviceState:
         # with an empty string, or nothing at all
         # If that is the case, _state_raw should not contain that property
         # In case it still has it, we remove it here as well
-        # Check raw only, not supports(): the capabilities must not change
-        # what is detected. They are applied later, in apply_capabilities.
+        # Check raw only, not uses(): the capabilities must not change
+        # what is answered. They are applied later, in apply_capabilities.
         for p in self._props_to_poll:
             if p not in self._raw:
                 self.remove(p)
@@ -312,16 +319,16 @@ class DeviceState:
     def apply_capabilities(self) -> None:
         """Record what the device answered, then poll only the capabilities.
 
-        Call it at the end of the pruning of a bind, so the detected set is
+        Call it at the end of the pruning of a bind, so the answered set is
         complete and holds only the columns that are kept.
         """
-        detected = set(self._props_to_poll) | self._push_only_props | WRITE_ONLY_PROPS
-        if self._detected is not None:
+        answered = set(self._props_to_poll) | self._push_only_props | WRITE_ONLY_PROPS
+        if self._answered is not None:
             # A later bind of the same object only polls the gated list, so it
             # cannot see the props outside the capabilities. Keep what the
             # first bind found for those.
-            detected |= self._detected - self._capabilities
-        self._detected = frozenset(detected)
+            answered |= self._answered - self._capabilities
+        self._answered = frozenset(answered)
 
         gated = [
             p

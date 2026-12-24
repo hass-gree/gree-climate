@@ -17,6 +17,7 @@ from typing import Any
 from aiogree.api import TemperatureUnits
 from aiogree.const import HELD_VALUE_TTL
 from aiogree.device import GreeDevice
+from aiogree.features.temperature import TargetTemperature, TemperatureUnit
 from aiogree.transport_udp import GreeUdpTransport
 import pytest
 
@@ -104,7 +105,7 @@ def half_columns(command: dict[str, int]) -> dict[str, int]:
 
 async def set_and_push(device: GreeDevice, value: float) -> None:
     """Set a target temperature and send it."""
-    device.set_target_temperature(value)
+    device.features[TargetTemperature].set(value)
     await device.push_device_status()
 
 
@@ -130,8 +131,8 @@ async def test_what_a_unit_offers(
     """Half degrees with any half column, a unit change only with TemUn and a bit."""
     _, device = await unit_factory(UNITS[kind])
 
-    assert device.supports_half_degrees is half
-    assert device.supports_temperature_unit_change is unit_change
+    assert device.features[TargetTemperature].supports_half_degrees is half
+    assert device.features[TemperatureUnit].changeable is unit_change
 
 
 async def test_a_unit_without_a_bit_is_celsius_only(
@@ -140,10 +141,10 @@ async def test_a_unit_without_a_bit_is_celsius_only(
     """SetTem is always Celsius. Without a bit there is no Fahrenheit table."""
     _, device = await unit_factory(UNITS["add_0_5"], {"TemUn": 1, "SetTem": 22})
 
-    assert device.target_temperature_unit is TemperatureUnits.C
-    assert device.target_temperature == 22
+    assert device.features[TemperatureUnit].value is TemperatureUnits.C
+    assert device.features[TargetTemperature].value == 22
 
-    device.set_target_temperature_unit(TemperatureUnits.F)
+    device.features[TemperatureUnit].set(TemperatureUnits.F)
     assert "TemUn" not in device.gather_diagnostics()["state_pending"]
 
 
@@ -157,14 +158,14 @@ async def test_the_step_follows_the_option_and_the_unit(
 ) -> None:
     """0.5 only in Celsius with the option on and a half column."""
     _, device = await unit_factory(UNITS["tem_rec"])
-    assert device.target_temperature_step == 1.0
+    assert device.features[TargetTemperature].step == 1.0
 
-    device.set_half_degrees(True)
-    assert device.half_degrees
-    assert device.target_temperature_step == 0.5
+    device.features[TargetTemperature].set_half_degrees(True)
+    assert device.features[TargetTemperature].half_degrees
+    assert device.features[TargetTemperature].step == 0.5
 
-    device.set_target_temperature_unit(TemperatureUnits.F)
-    assert device.target_temperature_step == 1.0
+    device.features[TemperatureUnit].set(TemperatureUnits.F)
+    assert device.features[TargetTemperature].step == 1.0
 
 
 async def test_the_option_does_nothing_without_a_half_column(
@@ -172,10 +173,10 @@ async def test_the_option_does_nothing_without_a_half_column(
 ) -> None:
     """The option is only offered with a column, but an old config can still hold it."""
     fake, device = await unit_factory(UNITS["none"])
-    device.set_half_degrees(True)
+    device.features[TargetTemperature].set_half_degrees(True)
 
-    assert not device.half_degrees
-    assert device.target_temperature_step == 1.0
+    assert not device.features[TargetTemperature].half_degrees
+    assert device.features[TargetTemperature].step == 1.0
 
     await set_and_push(device, 22.5)
     assert sent_commands(fake)[-1]["SetTem"] == 23
@@ -202,19 +203,19 @@ async def test_a_half_degree_goes_out_on_every_answered_column(
 ) -> None:
     """22.5 is SetTem 22 with the half on each column, and 23 clears them all."""
     fake, device = await unit_factory(UNITS[kind])
-    device.set_half_degrees(True)
+    device.features[TargetTemperature].set_half_degrees(True)
 
     await set_and_push(device, 22.5)
     command = sent_commands(fake)[-1]
     assert command["SetTem"] == 22
     assert half_columns(command) == half_sent
-    assert device.target_temperature == 22.5
+    assert device.features[TargetTemperature].value == 22.5
 
     await set_and_push(device, 23)
     command = sent_commands(fake)[-1]
     assert command["SetTem"] == 23
     assert half_columns(command) == dict.fromkeys(half_sent, 0)
-    assert device.target_temperature == 23
+    assert device.features[TargetTemperature].value == 23
 
 
 @pytest.mark.parametrize(("value", "set_tem"), [(22.5, 23), (23.5, 24), (22.4, 22)])
@@ -237,7 +238,7 @@ async def test_with_the_option_off_a_half_set_by_a_remote_still_shows(
     """The option sets what Home Assistant sends, not what it reads."""
     _, device = await unit_factory(UNITS["add_0_5"], {"SetTem": 24, "Add0.5": 1})
 
-    assert device.target_temperature == 24.5
+    assert device.features[TargetTemperature].value == 24.5
 
 
 async def test_fahrenheit_uses_the_bit_and_clears_the_celsius_columns(
@@ -245,14 +246,14 @@ async def test_fahrenheit_uses_the_bit_and_clears_the_celsius_columns(
 ) -> None:
     """70 F is SetTem 21 with the bit 1. Add0.5 and Add0.1 have no Fahrenheit meaning."""
     fake, device = await unit_factory(UNITS["all"], {"TemUn": 1})
-    device.set_half_degrees(True)
+    device.features[TargetTemperature].set_half_degrees(True)
 
     await set_and_push(device, 70)
 
     command = sent_commands(fake)[-1]
     assert (command["SetTem"], command["TemRec"]) == (21, 1)
     assert (command["Add0.5"], command["Add0.1"]) == (0, 0)
-    assert device.target_temperature == 70
+    assert device.features[TargetTemperature].value == 70
 
 
 #
@@ -270,7 +271,7 @@ async def test_any_set_column_reads_as_a_half_degree(
     """A column the unit ignores reads 0, so any column that is set wins."""
     _, device = await unit_factory(UNITS["all"], {"SetTem": 25, **half})
 
-    assert device.target_temperature == 25.5
+    assert device.features[TargetTemperature].value == 25.5
 
 
 async def test_a_column_answered_as_empty_is_dropped(
@@ -278,9 +279,9 @@ async def test_a_column_answered_as_empty_is_dropped(
 ) -> None:
     """The gateway of PR 568 answers TemRec with "". That column is not used."""
     fake, device = await unit_factory({"TemRec", "Add0.1"}, {"TemRec": ""})
-    device.set_half_degrees(True)
+    device.features[TargetTemperature].set_half_degrees(True)
 
-    assert not device.has_target_temperature_bit
+    assert not device.features[TargetTemperature].has_bit
     await set_and_push(device, 27.5)
     assert half_columns(sent_commands(fake)[-1]) == {"Add0.1": 5}
 
@@ -306,17 +307,17 @@ async def test_an_ignored_column_is_not_sent_again_by_itself(
 ) -> None:
     """The unit takes TemRec and ignores Add0.5. Nothing resends Add0.5."""
     fake, device = await unit_factory({"TemRec", "Add0.5"}, read_only_props={"Add0.5"})
-    device.set_half_degrees(True)
+    device.features[TargetTemperature].set_half_degrees(True)
 
     await set_and_push(device, 22.5)
     assert fake.values["TemRec"] == 1
     assert fake.values["Add0.5"] == 0
-    assert device.target_temperature == 22.5
+    assert device.features[TargetTemperature].value == 22.5
 
     await poll(device, 3)
     assert command_count(fake) == 1
     assert not device.has_held_values
-    assert device.target_temperature == 22.5
+    assert device.features[TargetTemperature].value == 22.5
 
 
 async def test_an_ignored_column_on_a_sub_unit_ends_with_the_hold(
@@ -333,7 +334,7 @@ async def test_an_ignored_column_on_a_sub_unit_ends_with_the_hold(
     sub = await bind(fake, f"{fake.mac}01")
     # The hold uses the clock of the state. No public way to set it here.
     sub._state._clock = lambda: now[0]  # noqa: SLF001
-    sub.set_half_degrees(True)
+    sub.features[TargetTemperature].set_half_degrees(True)
 
     try:
         await set_and_push(sub, 22.5)
@@ -349,7 +350,7 @@ async def test_an_ignored_column_on_a_sub_unit_ends_with_the_hold(
         assert not sub.has_held_values
         assert sub.gather_diagnostics()["state_pending"] == {}
         assert command_count(fake) == count
-        assert sub.target_temperature == 22.5
+        assert sub.features[TargetTemperature].value == 22.5
     finally:
         if sub.transport is not None:
             await sub.transport.disconnect()
@@ -361,10 +362,10 @@ async def test_a_unit_that_only_answers_an_ignored_column_shows_the_truth(
 ) -> None:
     """Add0.5 answered but ignored: 22.5 lands on 22, and that is what shows."""
     fake, device = await unit_factory({"Add0.5"}, read_only_props={"Add0.5"})
-    device.set_half_degrees(True)
+    device.features[TargetTemperature].set_half_degrees(True)
 
     await set_and_push(device, 22.5)
     await poll(device, 2)
 
-    assert device.target_temperature == 22
+    assert device.features[TargetTemperature].value == 22
     assert command_count(fake) == 1

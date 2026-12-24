@@ -15,23 +15,12 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .aiogree.api import (
-    DeviceType,
-    HumidityControlMode,
-    OperationMode,
-    TemperatureUnits,
-)
-from .aiogree.const import (
-    MAX_HUM_COOL_P,
-    MAX_HUM_DRY_P,
-    MAX_TEMP_C,
-    MAX_TEMP_F,
-    MIN_HUM_COOL_P,
-    MIN_HUM_DRY_P,
-    MIN_TEMP_C,
-    MIN_TEMP_F,
-)
+from .aiogree.api import HumidityControlMode, OperationMode, TemperatureUnits
+from .aiogree.const import MAX_TEMP_C, MAX_TEMP_F, MIN_TEMP_C, MIN_TEMP_F
 from .aiogree.device import GreeDevice
+from .aiogree.features.humidity import HumidityControl
+from .aiogree.features.mode import Mode, in_its_modes
+from .aiogree.features.temperature import TargetTemperature
 from .const import (
     GATTR_FEAT_HUMIDITY,
     GATTR_FEAT_HUMIDITY_TARGET,
@@ -40,6 +29,7 @@ from .const import (
 )
 from .coordinator import GreeConfigEntry, GreeCoordinator
 from .entity import GreeEntity, GreeEntityDescription
+from .helpers import temperature_unit
 from .platform_helpers import supported_descriptions
 
 _LOGGER = logging.getLogger(__name__)
@@ -65,56 +55,46 @@ NUMBER_TYPES: list[GreeNumberDescription] = [
     GreeNumberDescription(
         feature_key_override=GATTR_FEAT_HUMIDITY,
         key=GATTR_FEAT_HUMIDITY_TARGET,
+        feature=HumidityControl,
         translation_key=GATTR_FEAT_HUMIDITY_TARGET,
         device_class=NumberDeviceClass.HUMIDITY,
         mode=NumberMode.AUTO,
         native_step=5,
         native_unit_of_measurement=PERCENTAGE,
-        value_func=lambda device: device.feature_humidity_control_target,
-        set_func=lambda device, value: device.set_feature_humidity_control_target(
+        value_func=lambda device: device.features[HumidityControl].target,
+        set_func=lambda device, value: device.features[HumidityControl].set_target(
             int(value)
         ),
         additional_available_func=lambda device: (
-            device.operation_mode in (OperationMode.cool, OperationMode.dry)
-            and device.feature_humidity_control is HumidityControlMode.target_dry
+            in_its_modes(device.features[HumidityControl])
+            and device.features[HumidityControl].value is HumidityControlMode.target_dry
         ),
-        min_func=lambda device: (
-            MIN_HUM_COOL_P
-            if device.operation_mode == OperationMode.cool
-            else MIN_HUM_DRY_P
-        ),
-        max_func=lambda device: (
-            MAX_HUM_COOL_P
-            if device.operation_mode == OperationMode.cool
-            else MAX_HUM_DRY_P
-        ),
+        min_func=lambda device: device.features[HumidityControl].target_range[0],
+        max_func=lambda device: device.features[HumidityControl].target_range[1],
         updates_device=True,
     ),
     GreeNumberDescription(
         key=GATTR_ZONE_TARGET_TEMPERATURE,
+        feature=TargetTemperature,
         translation_key=GATTR_ZONE_TARGET_TEMPERATURE,
         auto_device_support=True,
-        device_filter=lambda device: device.device_type is DeviceType.ZONE,
+        device_filter=lambda device: not device.kind.has_climate,
         device_class=NumberDeviceClass.TEMPERATURE,
         mode=NumberMode.BOX,
         min_func=lambda device: (
-            MIN_TEMP_F
-            if device.target_temperature_unit is TemperatureUnits.F
-            else MIN_TEMP_C
+            MIN_TEMP_F if temperature_unit(device) is TemperatureUnits.F else MIN_TEMP_C
         ),
         max_func=lambda device: (
-            MAX_TEMP_F
-            if device.target_temperature_unit is TemperatureUnits.F
-            else MAX_TEMP_C
+            MAX_TEMP_F if temperature_unit(device) is TemperatureUnits.F else MAX_TEMP_C
         ),
-        unit_func=lambda device: UNITS_GREE_TO_HA[device.target_temperature_unit],
-        step_func=lambda device: device.target_temperature_step,
+        unit_func=lambda device: UNITS_GREE_TO_HA[temperature_unit(device)],
+        step_func=lambda device: device.features[TargetTemperature].step,
         # In Auto the controller sets the target of every zone itself
         additional_available_func=lambda device: (
-            device.operation_mode is not OperationMode.auto
+            device.features.value(Mode) not in (None, OperationMode.auto)
         ),
-        value_func=lambda device: device.target_temperature,
-        set_func=lambda device, value: device.set_target_temperature(value),
+        value_func=lambda device: device.features[TargetTemperature].value,
+        set_func=lambda device, value: device.features[TargetTemperature].set(value),
         updates_device=True,
     ),
 ]

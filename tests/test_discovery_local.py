@@ -119,6 +119,42 @@ async def test_a_device_that_never_answers_gives_an_empty_list(
     assert len(device.requests) == 1
 
 
+async def test_a_targeted_scan_without_an_answer_is_not_an_error(
+    loopback_ip: str, discover_one: DiscoverOne, gree_logs: RecordingHandler
+) -> None:
+    """A unit set up over the cloud may stay silent locally (issue 704)."""
+    device = FakeGreeDevice(answer_scan=False)
+    await device.start(loopback_ip, DISCOVERY_PORT)
+
+    try:
+        found = await discover_one(device.host, timeout=1)
+    finally:
+        device.close()
+
+    assert found == []
+    assert device.requests
+    assert any(
+        "No answer to the targeted scan" in line for line in gree_logs.messages()
+    )
+    assert gree_logs.warnings() == []
+
+
+async def test_a_broken_answer_to_a_targeted_scan_is_still_an_error(
+    loopback_ip: str, discover_one: DiscoverOne, gree_logs: RecordingHandler
+) -> None:
+    """A device that sends garbage is not the same as a silent one."""
+    device = FakeGreeDevice(raw_reply=b"this is not json")
+    await device.start(loopback_ip, DISCOVERY_PORT)
+
+    try:
+        found = await discover_one(device.host, timeout=1)
+    finally:
+        device.close()
+
+    assert found == []
+    assert "Fail in targeted scan" in gree_logs.warnings()
+
+
 async def test_two_devices_on_two_addresses_are_both_found(
     loopback_ips: Callable[[int], list[str]], discover_all: DiscoverAll
 ) -> None:

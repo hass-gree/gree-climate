@@ -14,7 +14,9 @@ from typing import Any
 from aiomqtt.exceptions import MqttConnectError, MqttError
 import pytest
 
+from custom_components.gree_custom import helpers as gree_helpers
 from custom_components.gree_custom.aiogree import transport_mqtt
+from custom_components.gree_custom.aiogree.api import GreeDiscoveredDevice
 from custom_components.gree_custom.aiogree.transport_mqtt import GreeMqttTransport
 from custom_components.gree_custom.aiogree.transport_udp import GreeUdpTransport
 from custom_components.gree_custom.config_schema import CONFIG_SCHEMA
@@ -663,3 +665,49 @@ async def test_a_lost_mqtt_link_during_setup_retries_the_setup(
     assert not gree.open_mqtt()
     assert "never retrieved" not in caplog.text
     assert "GreeBindingError" not in caplog.text
+
+
+async def test_a_new_address_found_by_discovery_is_saved(
+    hass: HomeAssistant, gree: GreeEnv, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """try_find_new_ip changed the entry data in place.
+
+    async_update_entry then saw no change and saved nothing, so the address
+    was lost at the next start.
+    """
+    unit_a = gree.devices[MAC_A]
+    host_a = await gree.start_udp(unit_a)
+    entry = await add_entry(hass, ["local"], [MAC_A], [host_a])
+    device = entry.runtime_data[MAC_A].device
+    stored = entry.data
+    new_host = "192.0.2.77"
+
+    async def discover(**_kwargs: Any) -> list[GreeDiscoveredDevice]:
+        return [GreeDiscoveredDevice(mac=device.mac_address_controller, host=new_host)]
+
+    async def no_addresses(_hass: HomeAssistant) -> list[str]:
+        return []
+
+    monkeypatch.setattr(gree_helpers, "gree_discover_devices", discover)
+    monkeypatch.setattr(gree_helpers, "get_discovery_addresses", no_addresses)
+    saved: list[bool] = []
+    real_update = hass.config_entries.async_update_entry
+
+    def spy_update(*args: Any, **kwargs: Any) -> bool:
+        result = real_update(*args, **kwargs)
+        saved.append(result)
+        return result
+
+    monkeypatch.setattr(hass.config_entries, "async_update_entry", spy_update)
+
+    assert await gree_helpers.try_find_new_ip(hass, device, entry)
+
+    assert saved == [True]
+    local = entry.data[CONF_DEVICES][MAC_A][CONF_DEVICE_CONNECTION][
+        CONF_DEVICE_CONNECTION_LOCAL
+    ]
+    assert local[CONF_HOST] == new_host
+    old_local = stored[CONF_DEVICES][MAC_A][CONF_DEVICE_CONNECTION][
+        CONF_DEVICE_CONNECTION_LOCAL
+    ]
+    assert old_local[CONF_HOST] != new_host

@@ -114,6 +114,7 @@
           "swing_horizontal_modes": "Režimy vodorovného natáčení",
           "features": "Funkce a režimy zařízení",
           "half_degrees": "Používat poloviny stupňů °C",
+          "room_temperature_column": "Teplota v místnosti z",
           "external_temperature_sensor": "Externí teplotní čidlo",
           "external_humidity_sensor": "Externí čidlo vlhkosti",
           "restore_states": "Obnovit entity",
@@ -125,7 +126,8 @@
           "external_humidity_sensor": "Pokud je nastaveno, nahradí vestavěné čidlo vlhkosti klimatizace v datech entity Climate",
           "restore_states": "Pokud je zaškrtnuto, při spuštění integrace se zařízení nastaví na předchozí stavy integrace místo použití aktuálního stavu zařízení.",
           "setpoint_memory": "Pokud je zaškrtnuto, cílová teplota každého režimu se zapamatuje a znovu nastaví při změně režimu z Home Assistant. U klimatizační jednotky zónové řídicí jednotky to platí pro všechny zóny, stejně jako u nástěnného panelu. V režimu Automaticky si jednotka ponechává vlastní nastavení.",
-          "half_degrees": "Nastavuje cílovou teplotu v krocích po 0,5 °C. Zapněte jen tehdy, pokud dálkový ovladač jednotky nebo aplikace Gree umí nastavit poloviny stupňů. Některé jednotky odpovídají na TemRec, StFahFlg, Add0.5 nebo Add0.1 a uloží si polovinu stupně, ale přesto běží na celý stupeň: Home Assistant pak zobrazuje 22,5, zatímco jednotka běží na 22. Ve stupních Fahrenheita jsou vždy celé stupně."
+          "half_degrees": "Nastavuje cílovou teplotu v krocích po 0,5 °C. Zapněte jen tehdy, pokud dálkový ovladač jednotky nebo aplikace Gree umí nastavit poloviny stupňů. Některé jednotky odpovídají na TemRec, StFahFlg, Add0.5 nebo Add0.1 a uloží si polovinu stupně, ale přesto běží na celý stupeň: Home Assistant pak zobrazuje 22,5, zatímco jednotka běží na 22. Ve stupních Fahrenheita jsou vždy celé stupně.",
+          "room_temperature_column": "Jednotka udává dvě teploty v místnosti. Automaticky použije TemSen, podle které jednotka reguluje, pokud tato hodnota může být správná. Při topení je EnvTem často asi o 3 °C vyšší. Vyberte tu, která je nejblíže teploměru v místnosti."
         }
       },
       "reconfigure": {
@@ -246,6 +248,13 @@
         "auxiliary_heat": "Přídavné topení",
         "compressor_running": "Kompresor v chodu",
         "zone": "Ovládání zóny"
+      }
+    },
+    "room_temperature_column": {
+      "options": {
+        "auto": "Automaticky",
+        "temsen": "TemSen",
+        "envtem": "EnvTem"
       }
     }
   },

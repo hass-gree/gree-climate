@@ -1,5 +1,7 @@
 """Constants for the Gree integration."""
 
+from typing import Any
+
 from homeassistant.components.climate import HVACMode  # pyright: ignore[reportPrivateImportUsage]
 from homeassistant.const import CONF_EMAIL, CONF_PASSWORD, CONF_TOKEN, UnitOfTemperature
 
@@ -10,6 +12,30 @@ from .aiogree.api import (
     OperationMode,
     TemperatureUnits,
     VerticalSwingMode,
+)
+from .aiogree.features import Feature
+from .aiogree.features.comfort import AuxiliaryHeat, EnergySaving, Sleep, SmartHeat
+from .aiogree.features.humidity import HumidityControl
+from .aiogree.features.on_off import (
+    AntiDirectBlow,
+    FreshAir,
+    Health,
+    Light,
+    LightSensor,
+    UvLamp,
+    XFan,
+)
+from .aiogree.features.power import Beeper, Power
+from .aiogree.features.sensors import (
+    CompressorFrequency,
+    CompressorTemperature,
+    EnergyTotal,
+    Fault,
+    Humidity,
+    IndoorCoilTemperature,
+    OutdoorCoilTemperature,
+    OutdoorTemperature,
+    RoomTemperature,
 )
 
 DOMAIN = "gree_custom"
@@ -65,6 +91,15 @@ CONF_FEATURES = "features"
 # Replaced by CONF_HALF_DEGREES. Still read from 4.x, YAML and older entries.
 CONF_TEMPERATURE_STEP = "target_temp_step"
 CONF_HALF_DEGREES = "half_degrees"
+CONF_ROOM_TEMPERATURE_COLUMN = "room_temperature_column"
+# The choices of that option. A translation key must be lower case, so these
+# are not the names of the columns. None is the automatic choice.
+ROOM_TEMPERATURE_COLUMNS: dict[str, GreeProp | None] = {
+    "auto": None,
+    "temsen": GreeProp.SENSOR_INDOOR_TEMPERATURE_1,
+    "envtem": GreeProp.SENSOR_INDOOR_TEMPERATURE_2,
+}
+DEFAULT_ROOM_TEMPERATURE_COLUMN = "auto"
 CONF_PREFER_CLOUD = "prefer_cloud"
 
 ENCRYPTION_VERSION_AUTO = "0"
@@ -146,30 +181,6 @@ ATTR_AUTO_LIGHT = "auto_light"
 
 ATTR_SVC_PROPS = "prop_list"
 
-# Map each feature constant to its corresponding GreeProp
-ATTR_FEATURES_TO_PROP_MAP: dict[str, list[GreeProp]] = {
-    GATTR_BEEPER: [GreeProp.BEEPER, GreeProp.BEEPER_NEW],
-    GATTR_FEAT_FRESH_AIR: [GreeProp.FEAT_FRESH_AIR],
-    GATTR_FEAT_XFAN: [GreeProp.FEAT_XFAN],
-    GATTR_FEAT_SLEEP_MODE: [
-        GreeProp.FEAT_SLEEP_MODE,
-        GreeProp.FEAT_SLEEP_MODE_TYPE,
-    ],
-    GATTR_FEAT_SMART_HEAT_8C: [GreeProp.FEAT_SMART_HEAT_8C],
-    GATTR_FEAT_LIGHT: [GreeProp.FEAT_LIGHT],
-    GATTR_FEAT_SENSOR_LIGHT: [GreeProp.FEAT_LIGHT, GreeProp.FEAT_SENSOR_LIGHT],
-    GATTR_FEAT_HEALTH: [GreeProp.FEAT_HEALTH],
-    GATTR_FEAT_UV_LAMP: [GreeProp.FEAT_UV_LAMP],
-    GATTR_ANTI_DIRECT_BLOW: [GreeProp.FEAT_ANTI_DIRECT_BLOW],
-    GATTR_FEAT_ENERGY_SAVING: [GreeProp.FEAT_ENERGY_SAVING],
-    GATTR_FEAT_HUMIDITY: [GreeProp.FEATURE_HUMIDITY_CONTROL],
-    GATTR_FEAT_AUXILIARY_HEAT: [GreeProp.FEAT_AUXILIARY_HEAT],
-    GATTR_ZONE: [GreeProp.POWER],
-    # Compressor Frequency, Compressor Running and idle in the HVAC action.
-    # Some units answer CompressorFqy with 0 at all times (issue 615).
-    GATTR_COMPRESSOR_RUNNING: [GreeProp.SENSOR_COMPRESSOR_FREQUENCY],
-}
-
 # Features that only a zone has. Every unit has a Pow column, so the props
 # alone cannot tell.
 ZONE_ONLY_FEATURES: list[str] = [GATTR_ZONE]
@@ -179,38 +190,39 @@ ZONE_ONLY_FEATURES: list[str] = [GATTR_ZONE]
 # ticked when a device is added.
 OPT_IN_FEATURES: list[str] = [GATTR_FEAT_AUXILIARY_HEAT, GATTR_COMPRESSOR_RUNNING]
 
-ATTR_SENSORS_TO_PROP_MAP: dict[str, list[GreeProp]] = {
-    GATTR_INDOOR_TEMPERATURE: [
-        GreeProp.SENSOR_INDOOR_TEMPERATURE_1,
-        GreeProp.SENSOR_INDOOR_TEMPERATURE_2,
-    ],
-    GATTR_OUTDOOR_TEMPERATURE: [
-        GreeProp.SENSOR_OUTSIDE_TEMPERATURE_1,
-        GreeProp.SENSOR_OUTSIDE_TEMPERATURE_2,
-    ],
-    GATTR_HUMIDITY: [GreeProp.SENSOR_HUMIDITY_1, GreeProp.SENSOR_HUMIDITY_2],
-    GATTR_FAULTS: [GreeProp.SENSOR_FAULT],
-    GATTR_COMPRESSOR_FREQUENCY: [GreeProp.SENSOR_COMPRESSOR_FREQUENCY],
-    GATTR_COMPRESSOR_RUNNING: [GreeProp.SENSOR_COMPRESSOR_FREQUENCY],
-    GATTR_COMPRESSOR_TEMPERATURE: [GreeProp.SENSOR_COMPRESSOR_TEMPERATURE],
-    GATTR_INDOOR_COIL_TEMPERATURE: [GreeProp.SENSOR_INDOOR_COIL_TEMPERATURE],
-    GATTR_OUTDOOR_COIL_TEMPERATURE: [GreeProp.SENSOR_OUTDOOR_COIL_TEMPERATURE],
-    GATTR_ENERGY: [GreeProp.SENSOR_ENERGY_TOTAL, GreeProp.SENSOR_ENERGY_ENABLED],
-}
+# The sensors. They are shown on what the unit answers, so their columns are
+# polled whatever features the user configures.
+SENSOR_CLASSES: tuple[type[Feature[Any]], ...] = (
+    RoomTemperature,
+    OutdoorTemperature,
+    Humidity,
+    Fault,
+    CompressorFrequency,
+    CompressorTemperature,
+    IndoorCoilTemperature,
+    OutdoorCoilTemperature,
+    EnergyTotal,
+)
 
-CONF_TO_PROP_FEATURE_MAP: dict[str, list[GreeProp]] = {
-    GATTR_TEMP_UNITS: [
-        GreeProp.TARGET_TEMPERATURE_UNIT_1,
-        GreeProp.TARGET_TEMPERATURE_UNIT_2,
-    ],
-    GATTR_ZONE_TARGET_TEMPERATURE: [
-        GreeProp.TARGET_TEMPERATURE_1,
-        GreeProp.TARGET_TEMPERATURE_2,
-    ],
-    # SENSORS
-    **ATTR_SENSORS_TO_PROP_MAP,
-    # FEATURES
-    **ATTR_FEATURES_TO_PROP_MAP,
+# The feature component behind each feature the user can configure. The options
+# form offers the ones the unit has, in this order. The poll list is made from
+# their columns.
+FEATURE_CLASSES: dict[str, type[Feature[Any]]] = {
+    GATTR_BEEPER: Beeper,
+    GATTR_FEAT_FRESH_AIR: FreshAir,
+    GATTR_FEAT_XFAN: XFan,
+    GATTR_FEAT_SLEEP_MODE: Sleep,
+    GATTR_FEAT_SMART_HEAT_8C: SmartHeat,
+    GATTR_FEAT_LIGHT: Light,
+    GATTR_FEAT_SENSOR_LIGHT: LightSensor,
+    GATTR_FEAT_HEALTH: Health,
+    GATTR_FEAT_UV_LAMP: UvLamp,
+    GATTR_ANTI_DIRECT_BLOW: AntiDirectBlow,
+    GATTR_FEAT_ENERGY_SAVING: EnergySaving,
+    GATTR_FEAT_HUMIDITY: HumidityControl,
+    GATTR_FEAT_AUXILIARY_HEAT: AuxiliaryHeat,
+    GATTR_ZONE: Power,
+    GATTR_COMPRESSOR_RUNNING: CompressorFrequency,
 }
 
 

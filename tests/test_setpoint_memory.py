@@ -19,6 +19,8 @@ import pytest
 # imports are two copies, and their enums would not compare equal.
 from custom_components.gree_custom.aiogree.api import DeviceType, OperationMode
 from custom_components.gree_custom.aiogree.device import GreeDevice
+from custom_components.gree_custom.aiogree.features.mode import Mode
+from custom_components.gree_custom.aiogree.features.temperature import TargetTemperature
 from custom_components.gree_custom.aiogree.transport_udp import GreeUdpTransport
 from custom_components.gree_custom.setpoint_memory import (
     SetpointMemory,
@@ -238,7 +240,7 @@ async def test_a_fahrenheit_target_comes_back_with_its_bit(
     await recall(memory, zones, OperationMode.fan)
 
     assert (first["StTem"], first["StFahFlg"]) == (3, 1)
-    assert zones[0].target_temperature == 67
+    assert zones[0].features[TargetTemperature].value == 67
 
 
 async def test_a_value_from_celsius_comes_back_right_in_fahrenheit(
@@ -254,7 +256,7 @@ async def test_a_value_from_celsius_comes_back_right_in_fahrenheit(
     memory = SetpointMemory()
     await poll(memory, zones)
     await poll(memory, zones)
-    assert zones[0].target_temperature == 18.5
+    assert zones[0].features[TargetTemperature].value == 18.5
 
     panel_mode(controller, HEAT, [21, 18, 18, 18])
     first["StFahFlg"] = 0
@@ -265,7 +267,7 @@ async def test_a_value_from_celsius_comes_back_right_in_fahrenheit(
 
     assert (first["StTem"], first["StFahFlg"]) == (2, 1)
     await zones[0].fetch_device_status()
-    assert zones[0].target_temperature == 65
+    assert zones[0].features[TargetTemperature].value == 65
 
 
 async def test_a_change_in_the_same_mode_is_stored_on_the_next_read(
@@ -381,7 +383,7 @@ async def test_a_unit_learns_its_target_and_sends_it_with_the_mode(
     assert device.device_type is DeviceType.AC_UNIT
     assert offers_setpoint_memory(device)
 
-    device.set_operation_mode(OperationMode.cool)
+    device.features[Mode].set(OperationMode.cool)
     assert memory.apply(device, OperationMode.cool)
     fake.reset_record()
     await device.push_device_status()
@@ -397,15 +399,15 @@ async def test_a_stored_half_degree_goes_out_whole_with_half_degrees_off(
 ) -> None:
     """A 19.5 stored while half degrees were on comes back as 20 once they are off.
 
-    Recall goes through set_target_temperature(), which rounds to a whole
+    Recall goes through TargetTemperature.set(), which rounds to a whole
     degree, a half going up, and clears every half degree column.
     """
     fake, device = unit
     memory = SetpointMemory()
     memory.restore({fake.mac: {"heat": {"temperature": 19.5, "unit": "C"}}})
-    assert not device.half_degrees
+    assert not device.features[TargetTemperature].half_degrees
 
-    device.set_operation_mode(OperationMode.heat)
+    device.features[Mode].set(OperationMode.heat)
     assert memory.apply(device, OperationMode.heat)
     fake.reset_record()
     await device.push_device_status()
@@ -414,7 +416,7 @@ async def test_a_stored_half_degree_goes_out_whole_with_half_degrees_off(
     sent = dict(zip(command["opt"], command["p"], strict=True))
     assert sent["SetTem"] == 20
     assert sent.get("TemRec", 0) == 0
-    assert device.target_temperature == 20
+    assert device.features[TargetTemperature].value == 20
 
 
 async def test_a_fahrenheit_target_is_stored_in_fahrenheit(

@@ -1,13 +1,14 @@
 """Base entity for Gree integration."""
 
 from collections.abc import Callable
-from typing import override
+from typing import Any, override
 
 from homeassistant.helpers.device_registry import CONNECTION_NETWORK_MAC, DeviceInfo
 from homeassistant.helpers.entity import EntityDescription
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .aiogree.device import GreeDevice
+from .aiogree.features import Feature
 from .const import DOMAIN
 from .coordinator import GreeCoordinator
 
@@ -62,6 +63,10 @@ class GreeEntity(CoordinatorEntity[GreeCoordinator]):
         Otherwise, it only uses the 'additional_available_func'
         """
 
+        feature = self.entity_description.feature
+        if feature is not None and feature not in self.device.features:
+            return False
+
         custom_available = self.entity_description.additional_available_func(
             self.device
         )
@@ -78,11 +83,13 @@ class GreeEntity(CoordinatorEntity[GreeCoordinator]):
 class GreeEntityDescription(EntityDescription, frozen_or_thawed=True):
     """Description of a Gree switch."""
 
-    # Use this to override the feature that is checked with the device to evaluate support
+    # The feature this entity shows or sets. The entity only exists on a unit that has it.
+    feature: type[Feature[Any]] | None = None
+    # Use this to override the feature the user has to configure for this entity
     feature_key_override: str | None = None
     # Use this to conditionally block the entity availability independent of the device availability
     additional_available_func: Callable[[GreeDevice], bool] = lambda _: True
-    # True if the support can be evaluated with the device API only, false if support must be explicit in device config
+    # True if having the feature is enough, false if the user must also configure it
     auto_device_support: bool = False
-    # Use this to create the entity only on some kinds of device, when the props alone cannot tell
+    # Use this to create the entity only on some kinds of device, when the feature alone cannot tell
     device_filter: Callable[[GreeDevice], bool] = lambda _: True

@@ -23,6 +23,7 @@ from custom_components.gree_custom.aiogree.api import (
     OperationMode,
 )
 from custom_components.gree_custom.aiogree.device import GreeDevice
+from custom_components.gree_custom.aiogree.features.mode import Mode
 from custom_components.gree_custom.aiogree.transport_udp import GreeUdpTransport
 from custom_components.gree_custom.const import GATTR_FEAT_HUMIDITY
 from custom_components.gree_custom.select import SELECT_TYPES
@@ -145,7 +146,7 @@ async def test_the_options_change_with_the_mode_without_a_new_read(
         unit, transport, OperationMode.cool, HumidityControlMode.disabled
     )
 
-    device.set_operation_mode(OperationMode.dry)
+    device.features[Mode].set(OperationMode.dry)
 
     assert "continuous_dry" in options(device)
     assert "smart_dry" not in options(device)

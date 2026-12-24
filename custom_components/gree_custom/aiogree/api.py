@@ -45,7 +45,7 @@ class GreeProp(StrEnum):
     TARGET_TEMPERATURE_BIT_1 = "TemRec"
     TARGET_TEMPERATURE_BIT_2 = "StFahFlg"
     # Other columns that some units use for the half degree in Celsius, see
-    # GreeDevice.set_target_temperature. Add0.5 is 0 or 1, Add0.1 is a tenths
+    # TargetTemperature.set. Add0.5 is 0 or 1, Add0.1 is a tenths
     # digit that the unit rounds to the nearest half degree.
     TARGET_TEMPERATURE_HALF_C = "Add0.5"
     TARGET_TEMPERATURE_TENTHS_C = "Add0.1"
@@ -105,7 +105,7 @@ class GreeProp(StrEnum):
     # compressor telemetry, only on some units. A unit without it leaves the
     # columns out or answers 0, so each one is only kept when it is not 0.
     # The frequency is 0 while the compressor is stopped, see
-    # GreeDevice._remove_unsupported_props for how that case is kept.
+    # CompressorFrequency.prune for how that case is kept.
     SENSOR_COMPRESSOR_FREQUENCY = "CompressorFqy"
     SENSOR_COMPRESSOR_TEMPERATURE = "CompressorTem"
     SENSOR_INDOOR_COIL_TEMPERATURE = "InEvaTem"
@@ -1716,7 +1716,13 @@ async def gree_discover_device_local(
             transport,
             # A local scan has no MAC yet; UDP ignores it anyway.
             mac_device=None,
+            quiet=True,
         )
+    except GreeConnectionError as err:
+        # Silence is an expected result of a scan. A unit that is set up over
+        # the cloud, for example, may not answer on the local network.
+        _LOGGER.debug("No answer to the targeted scan: %s", err)
+        return discovered_devices
     except Exception:
         _LOGGER.exception("Fail in targeted scan")
         return discovered_devices

@@ -14,6 +14,7 @@ import asyncio
 from collections.abc import AsyncIterator, Callable
 import json
 import logging
+import ssl
 from typing import Any, Self, override
 
 from aiogree import transport_mqtt
@@ -95,6 +96,17 @@ async def test_connect_uses_the_broker_of_the_region(
     assert broker().options["username"] == "4242"
     assert broker().options["password"] == "cloud-token"
     assert broker().options["identifier"] == f"app_{transport.cid}"
+
+
+async def test_connect_checks_the_broker_certificate(
+    transport: GreeMqttTransport,
+) -> None:
+    """The token goes over this link, so the broker must prove who it is."""
+    await transport.connect()
+
+    tls_context = broker().options["tls_context"]
+    assert tls_context.verify_mode is ssl.CERT_REQUIRED
+    assert tls_context.check_hostname is True
 
 
 async def test_connecting_twice_reuses_the_connection(

@@ -161,11 +161,10 @@ class GreeMqttTransport(GreeBaseTransport):
 
     async def _open_link(self) -> None:
         """Connect a new client to the broker and start to receive."""
-        # Create TLS context for secure connection
+        # Every Gree broker serves a public *.gree.com certificate, so the
+        # certificate and the hostname are checked. Without the check, anyone
+        # on the path could read the user id and token of the account.
         tls_context = ssl.create_default_context()
-        # Allow self-signed certificates (Gree broker uses custom cert)
-        tls_context.check_hostname = False
-        tls_context.verify_mode = ssl.CERT_NONE
 
         client = aiomqtt.Client(
             hostname=MQTT_SERVERS[self._region],

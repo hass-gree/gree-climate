@@ -1,6 +1,7 @@
 """Helpers for the Gree integration."""
 
 from collections.abc import Iterable, Mapping
+import copy
 from ipaddress import IPv4Address, IPv4Network, ip_address, ip_network
 import logging
 from typing import Any, NamedTuple
@@ -29,11 +30,13 @@ except ImportError:  # Home Assistant 2026.11 has no Undefined yet
 from .aiogree.api import (
     ZONE_CONTROLLER_TYPES,
     GreeDiscoveredDevice,
+    TemperatureUnits,
     gree_discover_devices,
 )
 from .aiogree.cloud_api import GreeCloudApi, GreeRegion
 from .aiogree.device import GreeDevice
 from .aiogree.errors import GreeCloudLoginError
+from .aiogree.features.temperature import TemperatureUnit
 from .aiogree.transport import GreeBaseTransport
 from .aiogree.transport_mqtt import GreeMqttTransport
 from .aiogree.transport_udp import GreeUdpTransport
@@ -235,7 +238,9 @@ async def try_find_new_ip(
 
     # Update config entry to save the new IP
     try:
-        new_data = config_entry.data
+        # A copy: async_update_entry saves only when the new data differs from
+        # the stored data, and a change in place makes them the same object.
+        new_data = copy.deepcopy(dict(config_entry.data))
         new_data[CONF_DEVICES][device.mac_address][CONF_DEVICE_CONNECTION][
             CONF_DEVICE_CONNECTION_LOCAL
         ][CONF_HOST] = device.transport.ip_addr
@@ -647,3 +652,8 @@ def reconcile_vrf_controllers(
             device_registry.async_update_device(
                 sub_device.id, via_device_id=controller_id
             )
+
+
+def temperature_unit(device: GreeDevice) -> TemperatureUnits:
+    """Return the unit of temperature of a device, Celsius for one without a choice."""
+    return device.features.value(TemperatureUnit) or TemperatureUnits.C

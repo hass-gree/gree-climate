@@ -552,6 +552,24 @@ class DeviceApiClient:
         return self._available
 
     @property
+    def is_sub_unit(self) -> bool:
+        """Return True if the device is an indoor unit behind a VRF gateway."""
+        return self._mac != self.controller_mac
+
+    @property
+    def reads_may_be_stale(self) -> bool:
+        """Return True if a read right after a command can show the old state.
+
+        A sub-unit is read through its VRF gateway, which answers from its
+        cache with the old state for a few seconds after a command. So the
+        device keeps showing what it sent until the gateway reports it, and a
+        read cannot confirm what a command did. A unit that is not behind a
+        gateway answers with its real state at once. Every VRF timing stays in
+        the device state, see HELD_VALUE_TTL.
+        """
+        return self.is_sub_unit
+
+    @property
     def bound(self) -> bool:
         """Is the device bound to the transport."""
         return (

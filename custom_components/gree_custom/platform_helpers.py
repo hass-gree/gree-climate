@@ -6,9 +6,8 @@ from typing import Any, TypeVar
 
 from .aiogree.api import GreeProp
 from .aiogree.device import GreeDevice
+from .aiogree.features import Feature
 from .const import (
-    ATTR_FEATURES_TO_PROP_MAP,
-    ATTR_SENSORS_TO_PROP_MAP,
     CONF_DEVICE_OPTIONS,
     CONF_FAN_MODES,
     CONF_FEATURES,
@@ -16,16 +15,11 @@ from .const import (
     CONF_HVAC_MODES,
     CONF_SWING_HORIZONTAL_MODES,
     CONF_SWING_MODES,
-    CONF_TO_PROP_FEATURE_MAP,
     DEFAULT_SUPPORTED_FEATURES,
-    GATTR_FEAT_AUXILIARY_HEAT,
-    GATTR_FEAT_ENERGY_SAVING,
-    GATTR_FEAT_HUMIDITY,
+    FEATURE_CLASSES,
     GATTR_FEAT_QUIET_MODE,
-    GATTR_FEAT_SLEEP_MODE,
-    GATTR_FEAT_SMART_HEAT_8C,
     GATTR_FEAT_TURBO,
-    GATTR_FEAT_XFAN,
+    SENSOR_CLASSES,
 )
 from .entity import GreeEntityDescription
 
@@ -34,22 +28,29 @@ _LOGGER = logging.getLogger(__name__)
 
 T = TypeVar("T", bound=GreeEntityDescription)
 
-# The props each feature needs. Humidity Control also writes the target, Dwet.
-_FEATURE_PROPS: dict[str, list[GreeProp]] = {
-    **ATTR_FEATURES_TO_PROP_MAP,
-    GATTR_FEAT_HUMIDITY: [
-        *ATTR_FEATURES_TO_PROP_MAP[GATTR_FEAT_HUMIDITY],
-        GreeProp.FEATURE_HUMIDITY_TARGET,
-    ],
+
+def _polled_columns(feature: type[Feature[Any]]) -> set[GreeProp]:
+    """Return the columns to poll for a feature, with those of the ones it needs.
+
+    The kind of unit is not known before the bind, so these are the default
+    columns.
+    """
+    return {
+        column for needed in (feature, *feature.needs) for column in needed().columns
+    }
+
+
+# The props of each feature the user can configure.
+_FEATURE_PROPS: dict[str, set[GreeProp]] = {
+    key: _polled_columns(feature) for key, feature in FEATURE_CLASSES.items()
 }
 
 # Props that stay polled whatever the features. Every unit has Pow, and the
 # zone feature only decides on the switch of a zone. The sensors are shown on
 # what the device answers, also when a feature shares the column, such as the
 # compressor frequency.
-_NEVER_GATED_PROPS: frozenset[GreeProp] = frozenset(
-    {GreeProp.POWER}
-    | {prop for props in ATTR_SENSORS_TO_PROP_MAP.values() for prop in props}
+_NEVER_GATED_PROPS: frozenset[GreeProp] = frozenset({GreeProp.POWER}).union(
+    *(_polled_columns(sensor) for sensor in SENSOR_CLASSES)
 )
 
 _GATED_PROPS: frozenset[GreeProp] = (
@@ -68,18 +69,10 @@ _TARGET_TEMPERATURE_PROPS: frozenset[GreeProp] = frozenset(
     }
 )
 
-# Features that read the operation mode. Sleep, Smart Heat 8C, Energy Saving
-# and Humidity Control refuse to turn on in the wrong mode, Humidity Control and
-# Auxiliary Heat are only available in some modes, and Auto X-Fan acts in Cool.
+# Features that read the operation mode: the unit only has them in some modes.
+# They refuse to turn on, or are not available, in the other ones.
 _FEATURES_THAT_READ_THE_MODE: frozenset[str] = frozenset(
-    {
-        GATTR_FEAT_HUMIDITY,
-        GATTR_FEAT_AUXILIARY_HEAT,
-        GATTR_FEAT_XFAN,
-        GATTR_FEAT_SLEEP_MODE,
-        GATTR_FEAT_SMART_HEAT_8C,
-        GATTR_FEAT_ENERGY_SAVING,
-    }
+    key for key, feature in FEATURE_CLASSES.items() if feature.modes is not None
 )
 
 
@@ -92,7 +85,7 @@ def supported_descriptions(
 
     Args:
         descriptions: `GreeEntityDescription` list of entity descriptions.
-        device: The device to check for property support,
+        device: The device whose features are checked.
         device_config: Device configuration. If omitted, all ``descriptions`` are used.
 
     """
@@ -107,27 +100,27 @@ def supported_descriptions(
     supported: list[T] = []
 
     for description in descriptions:
-        feature = entity_feature_key(description)
-
-        if not description.device_filter(device):
+        if (
+            description.feature is None
+            or device.features.used(description.feature) is None
+            or not description.device_filter(device)
+        ):
             continue
 
         if (
             configured_features is not None
             and not description.auto_device_support
-            and feature not in configured_features
+            and entity_feature_key(description) not in configured_features
         ):
             continue
 
-        props: list[GreeProp] = CONF_TO_PROP_FEATURE_MAP.get(feature, [])
-        if props and any(device.supports_property(p) for p in props):
-            supported.append(description)
+        supported.append(description)
 
     return supported
 
 
 def entity_feature_key(entity_description: GreeEntityDescription) -> str:
-    """Return the correct feature key for an entity description."""
+    """Return the feature the user has to configure for an entity."""
     # This is needed because the description dataclasses don't allow methods/properties
     return entity_description.feature_key_override or entity_description.key
 
@@ -147,7 +140,7 @@ def device_capabilities(device_config: Mapping[str, Any]) -> list[GreeProp]:
     wanted = {
         prop
         for feature in configured_features
-        for prop in _FEATURE_PROPS.get(feature, [])
+        for prop in _FEATURE_PROPS.get(feature, ())
     }
 
     left_out = _climate_option_props_left_out(options, configured_features)

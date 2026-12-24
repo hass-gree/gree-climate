@@ -17,6 +17,11 @@ from homeassistant.util.unit_conversion import TemperatureConverter
 from .aiogree.api import OperationMode
 from .aiogree.device import GreeDevice
 from .aiogree.errors import GreeBindingError, GreeConnectionError
+from .aiogree.features.mode import Mode
+from .aiogree.features.on_off import Light, XFan
+from .aiogree.features.power import Power
+from .aiogree.features.sensors import CompressorFrequency, RoomTemperature
+from .aiogree.features.temperature import TargetTemperature
 from .const import (
     CONF_DEVICE_OPTIONS,
     CONF_FEATURES,
@@ -25,7 +30,7 @@ from .const import (
     GATTR_COMPRESSOR_RUNNING,
     UNITS_GREE_TO_HA,
 )
-from .helpers import try_find_new_ip
+from .helpers import temperature_unit, try_find_new_ip
 from .setpoint_memory import SetpointMemory
 
 _LOGGER = logging.getLogger(__name__)
@@ -184,9 +189,10 @@ class GreeCoordinator(DataUpdateCoordinator[None]):
         Running: some units answer the frequency with 0 at all times (issue
         615). The HVAC action then follows the HVAC mode.
         """
-        if not self.compressor_feature:
+        compressor = self.device.features.get(CompressorFrequency)
+        if not self.compressor_feature or compressor is None:
             return None
-        return self.device.compressor_running
+        return compressor.running
 
     @property
     def _compressor_issue_id(self) -> str:
@@ -201,10 +207,11 @@ class GreeCoordinator(DataUpdateCoordinator[None]):
         likely does not report it. A repair issue then asks the user to turn
         the feature off. A frequency above 0 removes the issue.
         """
-        if not self.compressor_feature or not self.device.has_compressor_data:
+        compressor = self.device.features.get(CompressorFrequency)
+        if not self.compressor_feature or compressor is None or not compressor.used():
             return
 
-        if self.device.compressor_frequency_seen:
+        if compressor.seen:
             self._compressor_check_since = None
             if self._compressor_issue_open:
                 self._compressor_issue_open = False
@@ -250,22 +257,23 @@ class GreeCoordinator(DataUpdateCoordinator[None]):
         this is never True: no warning is better than a false one.
         """
         device = self.device
-        if not device.power_mode:
+        if not device.features.value(Power):
             return False
 
-        room_c = device.indoors_temperature_c
-        target = device.target_temperature
+        room_c = device.features.value(RoomTemperature)
+        target = device.features.value(TargetTemperature)
         if room_c is None or target is None:
             return False
 
         target_c = TemperatureConverter.convert(
             target,
-            UNITS_GREE_TO_HA[device.target_temperature_unit],
+            UNITS_GREE_TO_HA[temperature_unit(device)],
             UnitOfTemperature.CELSIUS,
         )
-        if device.operation_mode == OperationMode.cool:
+        mode = device.features.value(Mode)
+        if mode == OperationMode.cool:
             return room_c - target_c >= COMPRESSOR_CHECK_DELTA_C
-        if device.operation_mode == OperationMode.heat:
+        if mode == OperationMode.heat:
             return target_c - room_c >= COMPRESSOR_CHECK_DELTA_C
         return False
 
@@ -360,9 +368,10 @@ class GreeCoordinator(DataUpdateCoordinator[None]):
         if not value:
             return
 
-        desired_light = self.device.power_mode
-        if self.device.feature_light != desired_light:
-            self.device.set_feature_light(desired_light)
+        features = self.device.features
+        desired_light = bool(features.value(Power))
+        if features.value(Light) is (not desired_light):
+            features.set(Light, desired_light)
             self.hass.async_create_task(self._push_status_and_refresh())
 
     @property
@@ -379,11 +388,9 @@ class GreeCoordinator(DataUpdateCoordinator[None]):
         if not value:
             return
 
-        if (
-            self.device.operation_mode == OperationMode.cool
-            and not self.device.feature_x_fan
-        ):
-            self.device.set_feature_xfan(True)
+        features = self.device.features
+        if features.value(Mode) is OperationMode.cool and features.value(XFan) is False:
+            features.set(XFan, True)
             self.hass.async_create_task(self._push_status_and_refresh())
 
     async def _push_status_and_refresh(self) -> None:

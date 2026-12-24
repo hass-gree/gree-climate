@@ -49,6 +49,34 @@ from aiogree.errors import (
     GreeSmartHeatUnavailable,
     GreeTurboUnavailable,
 )
+from aiogree.features import Feature
+from aiogree.features.comfort import AuxiliaryHeat, EnergySaving, Sleep, SmartHeat
+from aiogree.features.fan import Fan, Quiet, Turbo
+from aiogree.features.humidity import HumidityControl
+from aiogree.features.mode import Mode
+from aiogree.features.on_off import (
+    AntiDirectBlow,
+    FreshAir,
+    Health,
+    Light,
+    LightSensor,
+    UvLamp,
+    XFan,
+)
+from aiogree.features.power import Beeper, Power
+from aiogree.features.sensors import (
+    CompressorFrequency,
+    CompressorTemperature,
+    EnergyTotal,
+    Fault,
+    Humidity,
+    IndoorCoilTemperature,
+    OutdoorCoilTemperature,
+    OutdoorTemperature,
+    RoomTemperature,
+)
+from aiogree.features.swing import HorizontalSwing, VerticalSwing
+from aiogree.features.temperature import TargetTemperature, TemperatureUnit
 from aiogree.transport_mqtt import GreeMqttTransport
 from aiogree.transport_udp import GreeUdpTransport
 import pytest
@@ -78,6 +106,15 @@ LIVE_VALUES: dict[str, Any] = {
     InfoProp.MODEL_TYPE.value: 32768,
     InfoProp.VENDER.value: 1,
 }
+
+
+def read(device: GreeDevice, kind: type[Feature], name: str = "value") -> Any:
+    """Read a feature as the old device property did: no feature reads as None.
+
+    A feature is missing when the unit did not answer its columns at bind.
+    """
+    feature = device.features.get(kind)
+    return None if feature is None else getattr(feature, name)
 
 
 @pytest.fixture
@@ -142,7 +179,7 @@ async def test_bind_fetches_info_and_status(
     assert bound.unique_id == unit.mac
     assert bound.firmware_version == "3.75 (Protocol: 1.2.1)"
     assert bound.firmware_code == "362001065279 (UDP)"
-    assert bound.power_mode is True
+    assert bound.features[Power].value is True
 
 
 async def test_bind_without_a_transport_is_refused() -> None:
@@ -270,8 +307,8 @@ async def test_a_property_the_unit_does_not_answer_is_dropped(
     device, transport = await bind(unit)
 
     try:
-        assert not device.supports_property(GreeProp.FEAT_TURBO_MODE)
-        assert device.supports_property(GreeProp.POWER)
+        assert not device.state.uses(GreeProp.FEAT_TURBO_MODE)
+        assert device.state.uses(GreeProp.POWER)
     finally:
         await transport.disconnect()
 
@@ -404,8 +441,8 @@ async def test_only_the_sensor_that_reports_is_kept(unit: FakeGreeDevice) -> Non
     device, transport = await bind(unit)
 
     try:
-        assert device.supports_property(GreeProp.SENSOR_INDOOR_TEMPERATURE_1)
-        assert not device.supports_property(GreeProp.SENSOR_INDOOR_TEMPERATURE_2)
+        assert device.state.uses(GreeProp.SENSOR_INDOOR_TEMPERATURE_1)
+        assert not device.state.uses(GreeProp.SENSOR_INDOOR_TEMPERATURE_2)
     finally:
         await transport.disconnect()
 
@@ -420,9 +457,9 @@ async def test_the_room_temperature_prefers_temsen(unit: FakeGreeDevice) -> None
     device, transport = await bind(unit)
 
     try:
-        assert device.indoors_temperature_c == 21
-        assert device.supports_property(GreeProp("TemSen"))
-        assert not device.supports_property(GreeProp("EnvTem"))
+        assert device.features[RoomTemperature].value == 21
+        assert device.state.uses(GreeProp("TemSen"))
+        assert not device.state.uses(GreeProp("EnvTem"))
     finally:
         await transport.disconnect()
 
@@ -435,9 +472,9 @@ async def test_the_room_temperature_falls_back_to_envtem(
     device, transport = await bind(unit)
 
     try:
-        assert device.indoors_temperature_c == 24
-        assert device.supports_property(GreeProp("EnvTem"))
-        assert not device.supports_property(GreeProp("TemSen"))
+        assert device.features[RoomTemperature].value == 24
+        assert device.state.uses(GreeProp("EnvTem"))
+        assert not device.state.uses(GreeProp("TemSen"))
     finally:
         await transport.disconnect()
 
@@ -453,9 +490,9 @@ async def test_a_temsen_that_cannot_be_the_room_gives_way_to_envtem(
     device, transport = await bind(unit)
 
     try:
-        assert device.indoors_temperature_c == 27
-        assert device.supports_property(GreeProp("EnvTem"))
-        assert not device.supports_property(GreeProp("TemSen"))
+        assert device.features[RoomTemperature].value == 27
+        assert device.state.uses(GreeProp("EnvTem"))
+        assert not device.state.uses(GreeProp("TemSen"))
     finally:
         await transport.disconnect()
 
@@ -468,8 +505,8 @@ async def test_a_low_temsen_without_the_offset_is_kept(
     device, transport = await bind(unit)
 
     try:
-        assert device.indoors_temperature_c == 18
-        assert device.supports_property(GreeProp("TemSen"))
+        assert device.features[RoomTemperature].value == 18
+        assert device.state.uses(GreeProp("TemSen"))
     finally:
         await transport.disconnect()
 
@@ -482,8 +519,8 @@ async def test_the_outdoor_temperature_prefers_temssenout(
     device, transport = await bind(unit)
 
     try:
-        assert device.outdoors_temperature_c == 5
-        assert not device.supports_property(GreeProp("OutEnvTem"))
+        assert device.features[OutdoorTemperature].value == 5
+        assert not device.state.uses(GreeProp("OutEnvTem"))
     finally:
         await transport.disconnect()
 
@@ -496,8 +533,8 @@ async def test_the_outdoor_temperature_falls_back_to_outenvtem(
     device, transport = await bind(unit)
 
     try:
-        assert device.outdoors_temperature_c == 12
-        assert not device.supports_property(GreeProp("TemsSenOut"))
+        assert device.features[OutdoorTemperature].value == 12
+        assert not device.state.uses(GreeProp("TemsSenOut"))
     finally:
         await transport.disconnect()
 
@@ -506,9 +543,9 @@ async def test_a_sensor_that_reports_celsius_plus_forty_is_corrected(
     bound: GreeDevice,
 ) -> None:
     """61 indoors is not real. The resolver takes the offset off."""
-    assert bound.indoors_temperature_c == 21
-    assert bound.outdoors_temperature_c == 12
-    assert bound.humidity == 55
+    assert bound.features[RoomTemperature].value == 21
+    assert bound.features[OutdoorTemperature].value == 12
+    assert bound.features[Humidity].value == 55
 
 
 #
@@ -545,8 +582,8 @@ async def test_outdoor_follows_a_room_sensor_with_the_offset(
     device, transport = await outdoor_unit(unit, room_raw=62, outdoor_raw=39)
 
     try:
-        assert device.outdoors_temperature_c == -1
-        assert device.indoors_temperature_c == 22
+        assert device.features[OutdoorTemperature].value == -1
+        assert device.features[RoomTemperature].value == 22
     finally:
         await transport.disconnect()
 
@@ -562,12 +599,12 @@ async def test_outdoor_follows_a_room_sensor_without_the_offset(
     device, transport = await outdoor_unit(unit, room_raw=22, outdoor_raw=30)
 
     try:
-        assert device.outdoors_temperature_c == 30
-        assert device.indoors_temperature_c == 22
+        assert device.features[OutdoorTemperature].value == 30
+        assert device.features[RoomTemperature].value == 22
 
         unit.values[GreeProp.SENSOR_OUTSIDE_TEMPERATURE_1.value] = 55
         await device.fetch_device_status()
-        assert device.outdoors_temperature_c == 55
+        assert device.features[OutdoorTemperature].value == 55
     finally:
         await transport.disconnect()
 
@@ -582,8 +619,8 @@ async def test_outdoor_assumes_the_offset_while_the_room_is_undecided(
     device, transport = await outdoor_unit(unit, room_raw=30, outdoor_raw=30)
 
     try:
-        assert device.outdoors_temperature_c == -10
-        assert device.indoors_temperature_c == 30
+        assert device.features[OutdoorTemperature].value == -10
+        assert device.features[RoomTemperature].value == 30
     finally:
         await transport.disconnect()
 
@@ -599,11 +636,11 @@ async def test_an_outdoor_zero_does_not_decide(unit: FakeGreeDevice) -> None:
     try:
         unit.values[GreeProp.SENSOR_OUTSIDE_TEMPERATURE_1.value] = 0
         await device.fetch_device_status()
-        assert device.outdoors_temperature_c == -40
+        assert device.features[OutdoorTemperature].value == -40
 
         unit.values[GreeProp.SENSOR_OUTSIDE_TEMPERATURE_1.value] = 39
         await device.fetch_device_status()
-        assert device.outdoors_temperature_c == -1
+        assert device.features[OutdoorTemperature].value == -1
     finally:
         await transport.disconnect()
 
@@ -637,14 +674,14 @@ async def test_a_unit_without_compressor_columns_has_no_compressor_data(
 
     try:
         for prop in COMPRESSOR_PROPS:
-            assert not device.supports_property(prop)
+            assert not device.state.uses(prop)
             assert prop not in device._state.polled_properties  # noqa: SLF001
-        assert not device.has_compressor_data
-        assert device.compressor_frequency is None
-        assert device.compressor_running is None
-        assert device.compressor_temperature_c is None
-        assert device.indoor_coil_temperature_c is None
-        assert device.outdoor_coil_temperature_c is None
+        assert device.features.used(CompressorFrequency) is None
+        assert read(device, CompressorFrequency) is None
+        assert read(device, CompressorFrequency, "running") is None
+        assert read(device, CompressorTemperature) is None
+        assert read(device, IndoorCoilTemperature) is None
+        assert read(device, OutdoorCoilTemperature) is None
     finally:
         await transport.disconnect()
 
@@ -679,10 +716,10 @@ async def test_compressor_temperatures_that_answer_zero_are_dropped(
     """
     for prop in COMPRESSOR_PROPS:
         if prop is GreeProp.SENSOR_COMPRESSOR_FREQUENCY:
-            assert bound.supports_property(prop)
+            assert bound.state.uses(prop)
         else:
-            assert not bound.supports_property(prop)
-    assert bound.compressor_running is False
+            assert not bound.state.uses(prop)
+    assert bound.features[CompressorFrequency].running is False
 
 
 async def test_a_running_compressor_is_reported(unit: FakeGreeDevice) -> None:
@@ -692,13 +729,13 @@ async def test_a_running_compressor_is_reported(unit: FakeGreeDevice) -> None:
 
     try:
         for prop in COMPRESSOR_PROPS:
-            assert device.supports_property(prop)
-        assert device.has_compressor_data
-        assert device.compressor_frequency == 58
-        assert device.compressor_running is True
-        assert device.compressor_temperature_c == 75
-        assert device.indoor_coil_temperature_c == 8
-        assert device.outdoor_coil_temperature_c == 45
+            assert device.state.uses(prop)
+        assert device.features[CompressorFrequency].used()
+        assert device.features[CompressorFrequency].value == 58
+        assert device.features[CompressorFrequency].running is True
+        assert device.features[CompressorTemperature].value == 75
+        assert device.features[IndoorCoilTemperature].value == 8
+        assert device.features[OutdoorCoilTemperature].value == 45
     finally:
         await transport.disconnect()
 
@@ -722,21 +759,21 @@ async def test_a_stopped_compressor_at_bind_keeps_its_frequency(
     device, transport = await bind(unit)
 
     try:
-        assert device.has_compressor_data
-        assert device.compressor_frequency == 0
-        assert not device.compressor_frequency_seen
-        assert device.compressor_running is False
-        assert device.supports_property(GreeProp.SENSOR_COMPRESSOR_TEMPERATURE)
-        assert not device.supports_property(GreeProp.SENSOR_INDOOR_COIL_TEMPERATURE)
+        assert device.features[CompressorFrequency].used()
+        assert device.features[CompressorFrequency].value == 0
+        assert not device.features[CompressorFrequency].seen
+        assert device.features[CompressorFrequency].running is False
+        assert device.state.uses(GreeProp.SENSOR_COMPRESSOR_TEMPERATURE)
+        assert not device.state.uses(GreeProp.SENSOR_INDOOR_COIL_TEMPERATURE)
 
         unit.values[GreeProp.SENSOR_COMPRESSOR_FREQUENCY.value] = 40
         await device.fetch_device_status()
-        assert device.compressor_frequency_seen
-        assert device.compressor_running is True
+        assert device.features[CompressorFrequency].seen
+        assert device.features[CompressorFrequency].running is True
 
         unit.values[GreeProp.SENSOR_COMPRESSOR_FREQUENCY.value] = 0
         await device.fetch_device_status()
-        assert device.compressor_running is False
+        assert device.features[CompressorFrequency].running is False
     finally:
         await transport.disconnect()
 
@@ -749,7 +786,7 @@ async def test_a_frequency_that_stays_zero_reads_as_stopped(
     The unit is on in Heat (Pow 1, Mod 4) and its compressor temperature rises,
     but the frequency stays 0. The device trusts the 0 (issue 687), because
     the user chose the feature Compressor Running. The flag
-    compressor_frequency_seen stays False, so the coordinator can still raise
+    CompressorFrequency.seen stays False, so the coordinator can still raise
     its repair issue.
     """
     unit.values.update(
@@ -763,17 +800,17 @@ async def test_a_frequency_that_stays_zero_reads_as_stopped(
     device, transport = await bind(unit)
 
     try:
-        assert device.has_compressor_data
-        assert device.compressor_frequency == 0
-        assert device.compressor_running is False
+        assert device.features[CompressorFrequency].used()
+        assert device.features[CompressorFrequency].value == 0
+        assert device.features[CompressorFrequency].running is False
 
         for raw_c in (60, 74):
             unit.values[GreeProp.SENSOR_COMPRESSOR_TEMPERATURE.value] = raw_c
             await device.fetch_device_status()
-            assert device.compressor_temperature_c == raw_c - 40
-            assert device.compressor_frequency == 0
-            assert not device.compressor_frequency_seen
-            assert device.compressor_running is False
+            assert device.features[CompressorTemperature].value == raw_c - 40
+            assert device.features[CompressorFrequency].value == 0
+            assert not device.features[CompressorFrequency].seen
+            assert device.features[CompressorFrequency].running is False
     finally:
         await transport.disconnect()
 
@@ -790,9 +827,9 @@ async def test_a_zero_frequency_without_a_temperature_is_kept(
     device, transport = await bind(unit)
 
     try:
-        assert device.has_compressor_data
-        assert not device.supports_property(GreeProp.SENSOR_COMPRESSOR_TEMPERATURE)
-        assert device.compressor_running is False
+        assert device.features[CompressorFrequency].used()
+        assert not device.state.uses(GreeProp.SENSOR_COMPRESSOR_TEMPERATURE)
+        assert device.features[CompressorFrequency].running is False
     finally:
         await transport.disconnect()
 
@@ -814,8 +851,8 @@ async def test_telemetry_temperatures_follow_the_room_sensor_offset(
     device, transport = await bind(unit)
 
     try:
-        assert device.indoors_temperature_c == 20
-        assert device.indoor_coil_temperature_c == 48
+        assert device.features[RoomTemperature].value == 20
+        assert device.features[IndoorCoilTemperature].value == 48
     finally:
         await transport.disconnect()
 
@@ -894,9 +931,9 @@ async def test_the_indoor_coil_is_not_the_room_temperature(
     device, transport = await bind(unit)
 
     try:
-        assert device.indoors_temperature_c == 21
-        assert device.indoor_coil_temperature_c == 8
-        assert device.compressor_running is False
+        assert device.features[RoomTemperature].value == 21
+        assert device.features[IndoorCoilTemperature].value == 8
+        assert device.features[CompressorFrequency].running is False
     finally:
         await transport.disconnect()
 
@@ -905,7 +942,7 @@ async def test_push_sends_only_what_changed(
     unit: FakeGreeDevice, bound: GreeDevice
 ) -> None:
     """A push carries the pending values plus the forced beeper columns."""
-    bound.set_power_mode(False)
+    bound.features[Power].set(False)
     unit.reset_record()
 
     await bound.push_device_status()
@@ -936,8 +973,8 @@ async def test_the_beeper_setting_is_forced_on_every_push(
     unit: FakeGreeDevice, bound: GreeDevice
 ) -> None:
     """A remote turns the beeper back on, so the component sends it every time."""
-    bound.set_beeper(True)
-    bound.set_power_mode(False)
+    bound.features[Beeper].set(True)
+    bound.features[Power].set(False)
     unit.reset_record()
 
     await bound.push_device_status()
@@ -946,19 +983,19 @@ async def test_the_beeper_setting_is_forced_on_every_push(
     values = dict(zip(command["opt"], command["p"], strict=True))
     assert values[GreeProp.BEEPER.value] == 0
     assert values[GreeProp.BEEPER_NEW.value] == 1
-    assert bound.beeper is True
+    assert bound.features[Beeper].value is True
 
 
 async def test_a_standalone_unit_confirms_a_command_on_the_first_read(
     unit: FakeGreeDevice, bound: GreeDevice
 ) -> None:
     """The read right after the command already shows the new value."""
-    bound.set_power_mode(False)
+    bound.features[Power].set(False)
 
     await bound.push_device_status()
 
     assert not bound.has_held_values
-    assert bound.power_mode is False
+    assert bound.features[Power].value is False
     assert bound.gather_diagnostics()["state_held"] == {}
 
 
@@ -968,24 +1005,24 @@ async def test_a_stale_read_after_a_command_keeps_the_sent_value(
     """A VRF gateway answers from its cache for a while. The UI must not flip back."""
     bound = bound_sub_unit
     unit.stale_reads_after_cmd = 100
-    bound.set_power_mode(False)
+    bound.features[Power].set(False)
 
     await bound.push_device_status()
 
     assert unit.values[GreeProp.POWER.value] == 0
     assert bound.has_held_values
-    assert bound.power_mode is False
+    assert bound.features[Power].value is False
     assert bound.gather_diagnostics()["state_held"] == {GreeProp.POWER.value: 0}
 
     await bound.fetch_device_status()
 
-    assert bound.power_mode is False
+    assert bound.features[Power].value is False
 
     unit.catch_up()
     await bound.fetch_device_status()
 
     assert not bound.has_held_values
-    assert bound.power_mode is False
+    assert bound.features[Power].value is False
 
 
 async def test_a_command_the_unit_ignores_stays_held_until_the_ttl(
@@ -998,13 +1035,13 @@ async def test_a_command_the_unit_ignores_stays_held_until_the_ttl(
     """
     bound = bound_sub_unit
     unit.apply_commands = False
-    bound.set_power_mode(False)
+    bound.features[Power].set(False)
 
     await bound.push_device_status()
 
     assert unit.values[GreeProp.POWER.value] == 1
     assert bound.has_held_values
-    assert bound.power_mode is False
+    assert bound.features[Power].value is False
 
 
 async def test_a_unit_that_is_not_behind_a_gateway_is_never_held(
@@ -1013,12 +1050,12 @@ async def test_a_unit_that_is_not_behind_a_gateway_is_never_held(
     """Only sub-units are held. Other units behave as before the hold existed."""
     assert not bound.is_sub_unit
     unit.stale_reads_after_cmd = 100
-    bound.set_power_mode(False)
+    bound.features[Power].set(False)
 
     await bound.push_device_status()
 
     assert not bound.has_held_values
-    assert bound.power_mode is True
+    assert bound.features[Power].value is True
     assert any(
         "The read right after the command reports Pow=1, but 0 was sent" in line
         and "sub-unit: False" in line
@@ -1035,12 +1072,12 @@ async def test_a_value_the_unit_corrects_shows_at_once(
     one, and there is no hold that keeps the refused value on screen.
     """
     unit.apply_commands = False
-    bound.set_power_mode(False)
+    bound.features[Power].set(False)
 
     await bound.push_device_status()
 
     assert not bound.has_held_values
-    assert bound.power_mode is True
+    assert bound.features[Power].value is True
 
 
 async def test_a_poll_that_gets_no_answer_raises(
@@ -1067,13 +1104,13 @@ async def test_a_failed_command_leaves_nothing_pending(
 ) -> None:
     """The entities show what the unit reports, not the value that failed."""
     unit.silent_cmd_values = {GreeProp.POWER.value: {0}}
-    bound.set_power_mode(False)
+    bound.features[Power].set(False)
 
     with pytest.raises(GreeConnectionError):
         await bound.push_device_status()
 
     assert bound.gather_diagnostics()["state_pending"] == {}
-    assert bound.power_mode is True
+    assert bound.features[Power].value is True
 
 
 async def test_a_failed_command_does_not_ride_along_in_the_next_one(
@@ -1085,12 +1122,12 @@ async def test_a_failed_command_does_not_ride_along_in_the_next_one(
     still held Quiet and got no answer either.
     """
     unit.silent_cmd_values = {GreeProp.FEAT_QUIET_MODE.value: {1, 2}}
-    bound.set_feature_quiet(True)
+    bound.features[Quiet].set(True)
     with pytest.raises(GreeConnectionError):
         await bound.push_device_status()
     unit.reset_record()
 
-    bound.set_power_mode(False)
+    bound.features[Power].set(False)
     await bound.push_device_status()
 
     commands = command_values(unit)
@@ -1105,7 +1142,7 @@ async def test_a_value_set_while_a_command_fails_is_kept(
 ) -> None:
     """A newer value for the same prop is not the one that failed, so it stays."""
     unit.silent_cmd_values = {GreeProp.POWER.value: {0}}
-    bound.set_power_mode(False)
+    bound.features[Power].set(False)
 
     push = asyncio.create_task(bound.push_device_status())
     for _ in range(100):
@@ -1113,7 +1150,7 @@ async def test_a_value_set_while_a_command_fails_is_kept(
             break
         await asyncio.sleep(0.01)
     assert command_values(unit), "the command never reached the unit"
-    bound.set_power_mode(True)
+    bound.features[Power].set(True)
 
     with pytest.raises(GreeConnectionError):
         await push
@@ -1126,7 +1163,7 @@ async def test_the_values_of_a_failed_command_can_be_sent_again(
 ) -> None:
     """The coordinator sends them again after it found a new IP address."""
     unit.silent_cmd_values = {GreeProp.POWER.value: {0}}
-    bound.set_power_mode(False)
+    bound.features[Power].set(False)
     with pytest.raises(GreeConnectionError):
         await bound.push_device_status()
     unit.silent_cmd_values = {}
@@ -1223,7 +1260,7 @@ async def test_a_bind_over_mqtt_reads_the_status_twice(
 
     try:
         assert full_status_reads(unit) == 2
-        assert device.supports_property(GreeProp.OP_MODE)
+        assert device.state.uses(GreeProp.OP_MODE)
     finally:
         await mqtt.disconnect()
 
@@ -1245,11 +1282,11 @@ async def test_a_late_copy_at_bind_does_not_drop_the_props(
 
     try:
         assert not broker.extra_replies
-        assert device.supports_property(GreeProp.OP_MODE)
-        assert device.supports_property(GreeProp.TARGET_TEMPERATURE_1)
-        assert device.supports_property(GreeProp.SENSOR_INDOOR_TEMPERATURE_1)
-        assert device.operation_mode == OperationMode.cool
-        assert device.power_mode is True
+        assert device.state.uses(GreeProp.OP_MODE)
+        assert device.state.uses(GreeProp.TARGET_TEMPERATURE_1)
+        assert device.state.uses(GreeProp.SENSOR_INDOOR_TEMPERATURE_1)
+        assert device.features[Mode].value == OperationMode.cool
+        assert device.features[Power].value is True
     finally:
         await mqtt.disconnect()
 
@@ -1285,12 +1322,12 @@ async def test_a_copy_of_an_empty_reply_at_bind_does_not_fail_the_bind(
 
     try:
         assert not broker.extra_replies
-        assert device.supports_property(GreeProp.POWER)
-        assert device.supports_property(GreeProp.OP_MODE)
-        assert device.supports_property(GreeProp.TARGET_TEMPERATURE_1)
-        assert device.operation_mode == OperationMode.cool
-        assert device.power_mode is True
-        assert device.target_temperature == 21
+        assert device.state.uses(GreeProp.POWER)
+        assert device.state.uses(GreeProp.OP_MODE)
+        assert device.state.uses(GreeProp.TARGET_TEMPERATURE_1)
+        assert device.features[Mode].value == OperationMode.cool
+        assert device.features[Power].value is True
+        assert device.features[TargetTemperature].value == 21
     finally:
         await mqtt.disconnect()
 
@@ -1329,7 +1366,7 @@ async def test_a_late_bind_reply_copy_does_not_fail_the_first_probe(
             40,
             len(POLLED_PROPS),
         ]
-        assert device.supports_property(GreeProp.OP_MODE)
+        assert device.state.uses(GreeProp.OP_MODE)
     finally:
         await mqtt.disconnect()
 
@@ -1362,8 +1399,8 @@ async def test_a_failed_second_read_keeps_the_first_read(
     try:
         assert full_reads == 2
         assert device.is_bound
-        assert device.supports_property(GreeProp.OP_MODE)
-        assert device.supports_property(GreeProp.TARGET_TEMPERATURE_1)
+        assert device.state.uses(GreeProp.OP_MODE)
+        assert device.state.uses(GreeProp.TARGET_TEMPERATURE_1)
     finally:
         await mqtt.disconnect()
 
@@ -1379,38 +1416,38 @@ async def test_a_failed_second_read_keeps_the_first_read(
 
 async def test_reading_the_simple_properties(bound: GreeDevice) -> None:
     """The plain values come straight from the state."""
-    assert bound.operation_mode is OperationMode.cool
-    assert bound.fan_speed is FanSpeed.auto
-    assert bound.target_temperature == 21.0
-    assert bound.target_temperature_unit is TemperatureUnits.C
-    assert bound.has_hvac_error is False
+    assert bound.features[Mode].value is OperationMode.cool
+    assert bound.features[Fan].value is FanSpeed.auto
+    assert bound.features[TargetTemperature].value == 21.0
+    assert bound.features[TemperatureUnit].value is TemperatureUnits.C
+    assert bound.features[Fault].value is False
 
 
 async def test_setting_the_swing_modes(bound: GreeDevice) -> None:
     """Swing has no rules attached to it."""
-    bound.set_vertical_swing_mode(VerticalSwingMode.full_swing)
-    bound.set_horizontal_swing_mode(HorizontalSwingMode.left_center)
+    bound.features[VerticalSwing].set(VerticalSwingMode.full_swing)
+    bound.features[HorizontalSwing].set(HorizontalSwingMode.left_center)
 
-    assert bound.vertical_swing_mode is VerticalSwingMode.full_swing
-    assert bound.horizontal_swing_mode is HorizontalSwingMode.left_center
+    assert bound.features[VerticalSwing].value is VerticalSwingMode.full_swing
+    assert bound.features[HorizontalSwing].value is HorizontalSwingMode.left_center
 
 
 async def test_the_target_temperature_in_celsius(bound: GreeDevice) -> None:
     """Half degrees are kept in a separate column, when the option is on."""
-    bound.set_half_degrees(True)
-    bound.set_target_temperature(22.5)
+    bound.features[TargetTemperature].set_half_degrees(True)
+    bound.features[TargetTemperature].set(22.5)
 
-    assert bound.target_temperature == 22.5
+    assert bound.features[TargetTemperature].value == 22.5
 
 
 async def test_the_target_temperature_in_fahrenheit(
     bound: GreeDevice, gree_logs: RecordingHandler
 ) -> None:
     """Fahrenheit is whole degrees only, so a half degree is rounded and logged."""
-    bound.set_target_temperature_unit(TemperatureUnits.F)
-    bound.set_target_temperature(70.7)
+    bound.features[TemperatureUnit].set(TemperatureUnits.F)
+    bound.features[TargetTemperature].set(70.7)
 
-    assert bound.target_temperature == 71
+    assert bound.features[TargetTemperature].value == 71
     assert any(
         "does not support floating Fahrenheit" in line for line in gree_logs.warnings()
     )
@@ -1418,148 +1455,148 @@ async def test_the_target_temperature_in_fahrenheit(
 
 async def test_sleep_needs_cool_or_heat(bound: GreeDevice) -> None:
     """The unit refuses sleep in any other mode, so the component does too."""
-    bound.set_operation_mode(OperationMode.fan)
+    bound.features[Mode].set(OperationMode.fan)
 
     with pytest.raises(GreeSleepUnavailable):
-        bound.set_feature_sleep(SleepMode.normal)
+        bound.features[Sleep].set(SleepMode.normal)
 
 
 async def test_sleep_is_allowed_in_cool(bound: GreeDevice) -> None:
     """In Cool it works, and both sleep columns are set together."""
-    bound.set_operation_mode(OperationMode.cool)
-    bound.set_feature_sleep(SleepMode.normal)
+    bound.features[Mode].set(OperationMode.cool)
+    bound.features[Sleep].set(SleepMode.normal)
 
-    assert bound.feature_sleep is SleepMode.normal
+    assert bound.features[Sleep].value is SleepMode.normal
 
 
 async def test_sleep_reports_disabled_when_the_two_columns_disagree(
     bound: GreeDevice, gree_logs: RecordingHandler
 ) -> None:
     """Sleep lives in two columns. A unit can report them out of step."""
-    bound.set_operation_mode(OperationMode.cool)
-    bound.set_feature_sleep(SleepMode.normal)
-    bound.set_feature_sleep(SleepMode.disabled)
+    bound.features[Mode].set(OperationMode.cool)
+    bound.features[Sleep].set(SleepMode.normal)
+    bound.features[Sleep].set(SleepMode.disabled)
 
-    assert bound.feature_sleep is SleepMode.disabled
+    assert bound.features[Sleep].value is SleepMode.disabled
     assert gree_logs.warnings() == []
 
 
 async def test_turbo_needs_cool_or_heat(bound: GreeDevice) -> None:
     """Turbo is refused outside Cool and Heat."""
-    bound.set_operation_mode(OperationMode.dry)
+    bound.features[Mode].set(OperationMode.dry)
 
     with pytest.raises(GreeTurboUnavailable):
-        bound.set_feature_turbo(True)
+        bound.features[Turbo].set(True)
 
 
 async def test_turbo_can_always_be_switched_off(bound: GreeDevice) -> None:
     """Switching a feature off is never refused."""
-    bound.set_operation_mode(OperationMode.dry)
-    bound.set_feature_turbo(False)
+    bound.features[Mode].set(OperationMode.dry)
+    bound.features[Turbo].set(False)
 
-    assert bound.feature_turbo is False
+    assert bound.features[Turbo].value is False
 
 
 async def test_energy_saving_needs_cool(bound: GreeDevice) -> None:
     """Energy saving only exists in Cool."""
-    bound.set_operation_mode(OperationMode.heat)
+    bound.features[Mode].set(OperationMode.heat)
 
     with pytest.raises(GreeEnergySavingUnavailable):
-        bound.set_feature_energy_saving(True)
+        bound.features[EnergySaving].set(True)
 
 
 async def test_smart_heat_needs_heat(bound: GreeDevice) -> None:
     """Smart heat only exists in Heat."""
-    bound.set_operation_mode(OperationMode.cool)
+    bound.features[Mode].set(OperationMode.cool)
 
     with pytest.raises(GreeSmartHeatUnavailable):
-        bound.set_feature_smart_heat(True)
+        bound.features[SmartHeat].set(True)
 
 
 async def test_energy_saving_switches_sleep_and_smart_heat_off(
     bound: GreeDevice,
 ) -> None:
     """The unit cannot run them together, so the component mirrors the remote."""
-    bound.set_operation_mode(OperationMode.cool)
-    bound.set_feature_sleep(SleepMode.normal)
+    bound.features[Mode].set(OperationMode.cool)
+    bound.features[Sleep].set(SleepMode.normal)
 
-    bound.set_feature_energy_saving(True)
+    bound.features[EnergySaving].set(True)
 
-    assert bound.feature_energy_saving is True
-    assert bound.feature_sleep is SleepMode.disabled
-    assert bound.feature_smart_heat is False
+    assert bound.features[EnergySaving].value is True
+    assert bound.features[Sleep].value is SleepMode.disabled
+    assert bound.features[SmartHeat].value is False
 
 
 async def test_smart_heat_switches_sleep_and_energy_saving_off(
     bound: GreeDevice,
 ) -> None:
     """The same rule from the other side."""
-    bound.set_operation_mode(OperationMode.heat)
-    bound.set_feature_sleep(SleepMode.normal)
+    bound.features[Mode].set(OperationMode.heat)
+    bound.features[Sleep].set(SleepMode.normal)
 
-    bound.set_feature_smart_heat(True)
+    bound.features[SmartHeat].set(True)
 
-    assert bound.feature_smart_heat is True
-    assert bound.feature_sleep is SleepMode.disabled
-    assert bound.feature_energy_saving is False
+    assert bound.features[SmartHeat].value is True
+    assert bound.features[Sleep].value is SleepMode.disabled
+    assert bound.features[EnergySaving].value is False
 
 
 async def test_leaving_cool_switches_energy_saving_off(bound: GreeDevice) -> None:
     """A mode change cleans up the features that no longer apply."""
-    bound.set_operation_mode(OperationMode.cool)
-    bound.set_feature_energy_saving(True)
+    bound.features[Mode].set(OperationMode.cool)
+    bound.features[EnergySaving].set(True)
 
-    bound.set_operation_mode(OperationMode.fan)
+    bound.features[Mode].set(OperationMode.fan)
 
-    assert bound.feature_energy_saving is False
+    assert bound.features[EnergySaving].value is False
 
 
 async def test_a_fan_speed_other_than_auto_switches_energy_saving_off(
     bound: GreeDevice, gree_logs: RecordingHandler
 ) -> None:
     """Energy saving picks the fan speed itself, so a manual speed ends it."""
-    bound.set_operation_mode(OperationMode.cool)
-    bound.set_feature_energy_saving(True)
+    bound.features[Mode].set(OperationMode.cool)
+    bound.features[EnergySaving].set(True)
 
-    bound.set_fan_speed(FanSpeed.high)
+    bound.features[Fan].set(FanSpeed.high)
 
-    assert bound.feature_energy_saving is False
-    assert any("Energy saving mode disabled" in line for line in gree_logs.messages())
+    assert bound.features[EnergySaving].value is False
+    assert any("EnergySaving turned off" in line for line in gree_logs.messages())
 
 
 async def test_humidity_control_needs_cool_or_dry(bound: GreeDevice) -> None:
     """Drying only makes sense in Cool and Dry."""
-    bound.set_operation_mode(OperationMode.heat)
+    bound.features[Mode].set(OperationMode.heat)
 
     with pytest.raises(GreeHumidityControlUnavailable):
-        bound.set_feature_humidity_control(HumidityControlMode.target_dry)
+        bound.features[HumidityControl].set(HumidityControlMode.target_dry)
 
 
 async def test_smart_dry_needs_cool(bound: GreeDevice) -> None:
     """Smart dry is a Cool mode feature."""
-    bound.set_operation_mode(OperationMode.dry)
+    bound.features[Mode].set(OperationMode.dry)
 
     with pytest.raises(GreeSmartDryUnavailable):
-        bound.set_feature_humidity_control(HumidityControlMode.smart_dry)
+        bound.features[HumidityControl].set(HumidityControlMode.smart_dry)
 
 
 async def test_continuous_dry_needs_dry(bound: GreeDevice) -> None:
     """Continuous dry is a Dry mode feature."""
-    bound.set_operation_mode(OperationMode.cool)
+    bound.features[Mode].set(OperationMode.cool)
 
     with pytest.raises(GreeContinuousDryUnavailable):
-        bound.set_feature_humidity_control(HumidityControlMode.continuous_dry)
+        bound.features[HumidityControl].set(HumidityControlMode.continuous_dry)
 
 
 async def test_target_dry_starts_at_the_lowest_value_for_the_mode(
     bound: GreeDevice,
 ) -> None:
     """In Cool the range starts at 40 percent, in Dry at 30."""
-    bound.set_operation_mode(OperationMode.cool)
-    bound.set_feature_humidity_control(HumidityControlMode.target_dry)
+    bound.features[Mode].set(OperationMode.cool)
+    bound.features[HumidityControl].set(HumidityControlMode.target_dry)
 
-    assert bound.feature_humidity_control is HumidityControlMode.target_dry
-    assert bound.feature_humidity_control_target == 40
+    assert bound.features[HumidityControl].value is HumidityControlMode.target_dry
+    assert bound.features[HumidityControl].target == 40
 
 
 @pytest.mark.parametrize(
@@ -1577,8 +1614,8 @@ async def test_smart_and_continuous_send_the_lowest_target_of_the_mode(
     dwet: int,
 ) -> None:
     """The Gree app sends 40 percent with smart and 30 with continuous."""
-    bound.set_operation_mode(mode)
-    bound.set_feature_humidity_control(humidity)
+    bound.features[Mode].set(mode)
+    bound.features[HumidityControl].set(humidity)
     await bound.push_device_status()
 
     assert unit.values[GreeProp.FEATURE_HUMIDITY_CONTROL.value] == humidity.value
@@ -1587,53 +1624,53 @@ async def test_smart_and_continuous_send_the_lowest_target_of_the_mode(
 
 async def test_a_humidity_target_needs_target_dry(bound: GreeDevice) -> None:
     """The other dry modes pick their own target."""
-    bound.set_operation_mode(OperationMode.cool)
-    bound.set_feature_humidity_control(HumidityControlMode.smart_dry)
+    bound.features[Mode].set(OperationMode.cool)
+    bound.features[HumidityControl].set(HumidityControlMode.smart_dry)
 
     with pytest.raises(GreeHumidityControlTargetUnavailable):
-        bound.set_feature_humidity_control_target(60)
+        bound.features[HumidityControl].set_target(60)
 
 
 async def test_setting_a_humidity_target(bound: GreeDevice) -> None:
     """In target dry the percentage can be picked."""
-    bound.set_operation_mode(OperationMode.cool)
-    bound.set_feature_humidity_control(HumidityControlMode.target_dry)
+    bound.features[Mode].set(OperationMode.cool)
+    bound.features[HumidityControl].set(HumidityControlMode.target_dry)
 
-    bound.set_feature_humidity_control_target(60)
+    bound.features[HumidityControl].set_target(60)
 
-    assert bound.feature_humidity_control_target == 60
+    assert bound.features[HumidityControl].target == 60
 
 
 async def test_a_mode_change_switches_humidity_control_off(
     bound: GreeDevice, gree_logs: RecordingHandler
 ) -> None:
     """Drying does not survive a move to a mode that cannot dry."""
-    bound.set_operation_mode(OperationMode.cool)
-    bound.set_feature_humidity_control(HumidityControlMode.target_dry)
+    bound.features[Mode].set(OperationMode.cool)
+    bound.features[HumidityControl].set(HumidityControlMode.target_dry)
 
-    bound.set_operation_mode(OperationMode.heat)
+    bound.features[Mode].set(OperationMode.heat)
 
-    assert bound.feature_humidity_control is HumidityControlMode.disabled
-    assert any("Humidity control disabled" in line for line in gree_logs.messages())
+    assert bound.features[HumidityControl].value is HumidityControlMode.disabled
+    assert any("HumidityControl turned off" in line for line in gree_logs.messages())
 
 
 async def test_the_plain_feature_switches(bound: GreeDevice) -> None:
     """These have no rules, they just go through to the state."""
-    bound.set_feature_light(True)
-    bound.set_feature_light_sensor(True)
-    bound.set_feature_fresh_air(True)
-    bound.set_feature_xfan(True)
-    bound.set_feature_health(True)
-    bound.set_feature_quiet(True)
-    bound.set_feature_anti_direct_blow(True)
+    bound.features[Light].set(True)
+    bound.features[LightSensor].set(True)
+    bound.features[FreshAir].set(True)
+    bound.features[XFan].set(True)
+    bound.features[Health].set(True)
+    bound.features[Quiet].set(True)
+    bound.features[AntiDirectBlow].set(True)
 
-    assert bound.feature_light is True
-    assert bound.feature_light_sensor is True
-    assert bound.feature_fresh_air is True
-    assert bound.feature_x_fan is True
-    assert bound.feature_health is True
-    assert bound.feature_quiet is True
-    assert bound.feature_anti_direct_blow is True
+    assert bound.features[Light].value is True
+    assert bound.features[LightSensor].value is True
+    assert bound.features[FreshAir].value is True
+    assert bound.features[XFan].value is True
+    assert bound.features[Health].value is True
+    assert bound.features[Quiet].value is True
+    assert bound.features[AntiDirectBlow].value is True
 
 
 @pytest.mark.parametrize(("on", "sent"), [(True, 2), (False, 0)])
@@ -1647,7 +1684,7 @@ async def test_quiet_is_sent_as_the_app_sends_it(
         await bound.fetch_device_status()
     unit.reset_record()
 
-    bound.set_feature_quiet(on)
+    bound.features[Quiet].set(on)
     await bound.push_device_status()
 
     command = next(pack for pack in unit.packs if pack.get("t") == "cmd")
@@ -1671,16 +1708,16 @@ async def test_quiet_and_turbo_exclude_each_other(
     unit.reset_record()
 
     if turn_on == "quiet":
-        bound.set_feature_quiet(True)
+        bound.features[Quiet].set(True)
     else:
-        bound.set_feature_turbo(True)
+        bound.features[Turbo].set(True)
     await bound.push_device_status()
 
     command = next(pack for pack in unit.packs if pack.get("t") == "cmd")
     values = dict(zip(command["opt"], command["p"], strict=True))
     assert {key: values[key] for key in sent} == sent
-    assert bound.feature_quiet is (turn_on == "quiet")
-    assert bound.feature_turbo is (turn_on == "turbo")
+    assert bound.features[Quiet].value is (turn_on == "quiet")
+    assert bound.features[Turbo].value is (turn_on == "turbo")
 
 
 async def test_quiet_off_leaves_turbo_alone(
@@ -1691,9 +1728,9 @@ async def test_quiet_off_leaves_turbo_alone(
     unit.values[GreeProp.FEAT_TURBO_MODE.value] = 1
     await bound.fetch_device_status()
 
-    bound.set_feature_quiet(False)
+    bound.features[Quiet].set(False)
 
-    assert bound.feature_turbo is True
+    assert bound.features[Turbo].value is True
 
 
 async def test_a_unit_that_answers_quiet_2_gets_one_command(
@@ -1702,7 +1739,7 @@ async def test_a_unit_that_answers_quiet_2_gets_one_command(
     """No fallback when the unit answers: Quiet 2 in a single command."""
     unit.reset_record()
 
-    bound.set_feature_quiet(True)
+    bound.features[Quiet].set(True)
     await bound.push_device_status()
 
     commands = command_values(unit)
@@ -1717,7 +1754,7 @@ async def test_a_unit_that_only_answers_quiet_1_gets_quiet_1(
     unit.silent_cmd_values = {GreeProp.FEAT_QUIET_MODE.value: {2}}
     unit.reset_record()
 
-    bound.set_feature_quiet(True)
+    bound.features[Quiet].set(True)
     await bound.push_device_status()
 
     first, second = command_values(unit)
@@ -1729,16 +1766,16 @@ async def test_a_unit_that_only_answers_quiet_1_gets_quiet_1(
         k: v for k, v in second.items() if k != quiet
     }
     assert unit.values[quiet] == 1
-    assert bound.feature_quiet is True
+    assert bound.features[Quiet].value is True
     assert bound.gather_diagnostics()["state_pending"] == {}
     assert any("takes Quiet 1" in line for line in gree_logs.warnings())
 
     # The value is learned: the next time Quiet goes on, 1 goes in one command.
-    bound.set_feature_quiet(False)
+    bound.features[Quiet].set(False)
     await bound.push_device_status()
     unit.reset_record()
 
-    bound.set_feature_quiet(True)
+    bound.features[Quiet].set(True)
     await bound.push_device_status()
 
     commands = command_values(unit)
@@ -1758,7 +1795,7 @@ async def test_a_command_sent_during_the_quiet_fallback_waits_for_it(
     unit.silent_cmd_values = {quiet: {2}}
     unit.reset_record()
 
-    bound.set_feature_quiet(True)
+    bound.features[Quiet].set(True)
     first = asyncio.create_task(bound.push_device_status())
     for _ in range(100):
         if command_values(unit):
@@ -1766,7 +1803,7 @@ async def test_a_command_sent_during_the_quiet_fallback_waits_for_it(
         await asyncio.sleep(0.01)
     assert command_values(unit), "the first command never reached the unit"
 
-    bound.set_target_temperature(17)
+    bound.features[TargetTemperature].set(17)
     second = asyncio.create_task(bound.push_device_status())
     await asyncio.gather(first, second)
 
@@ -1788,17 +1825,17 @@ async def test_quiet_1_without_an_answer_learns_nothing(
     unit.silent_cmd_values = {quiet: {1, 2}}
     unit.reset_record()
 
-    bound.set_feature_quiet(True)
+    bound.features[Quiet].set(True)
     with pytest.raises(GreeConnectionError):
         await bound.push_device_status()
 
     assert [command[quiet] for command in command_values(unit)] == [2, 1]
     assert bound.gather_diagnostics()["state_pending"] == {}
-    assert bound.feature_quiet is False
+    assert bound.features[Quiet].value is False
 
     # The fallback was tried once since the start, so it is not tried again.
     unit.reset_record()
-    bound.set_feature_quiet(True)
+    bound.features[Quiet].set(True)
     with pytest.raises(GreeConnectionError):
         await bound.push_device_status()
 
@@ -1817,15 +1854,15 @@ async def test_quiet_1_that_the_unit_does_not_take_learns_nothing(
     unit.read_only_props = {quiet}
     unit.reset_record()
 
-    bound.set_feature_quiet(True)
+    bound.features[Quiet].set(True)
     await bound.push_device_status()
 
     assert [command[quiet] for command in command_values(unit)] == [2, 1]
-    assert bound.feature_quiet is False
+    assert bound.features[Quiet].value is False
     assert not any("takes Quiet 1" in line for line in gree_logs.warnings())
 
     unit.reset_record()
-    bound.set_feature_quiet(True)
+    bound.features[Quiet].set(True)
     with pytest.raises(GreeConnectionError):
         await bound.push_device_status()
 
@@ -1840,7 +1877,7 @@ async def test_a_sub_unit_gets_no_quiet_fallback(
     unit.silent_cmd_values = {quiet: {2}}
     unit.reset_record()
 
-    bound_sub_unit.set_feature_quiet(True)
+    bound_sub_unit.features[Quiet].set(True)
     with pytest.raises(GreeConnectionError):
         await bound_sub_unit.push_device_status()
 
@@ -1861,7 +1898,7 @@ async def test_no_quiet_fallback_while_energy_saving_is_on(
     await bound.fetch_device_status()
     unit.reset_record()
 
-    bound.set_feature_quiet(True)
+    bound.features[Quiet].set(True)
     with pytest.raises(GreeConnectionError):
         await bound.push_device_status()
 
@@ -1871,7 +1908,7 @@ async def test_no_quiet_fallback_while_energy_saving_is_on(
     await bound.fetch_device_status()
     unit.reset_record()
 
-    bound.set_feature_quiet(True)
+    bound.features[Quiet].set(True)
     await bound.push_device_status()
 
     assert [command[quiet] for command in command_values(unit)] == [2, 1]
@@ -1894,7 +1931,7 @@ async def test_quiet_reads_as_on_for_any_value_but_0(
     device, transport = await bind(unit)
 
     try:
-        assert device.feature_quiet is quiet
+        assert device.features[Quiet].value is quiet
     finally:
         await transport.disconnect()
         unit.close()
@@ -1906,27 +1943,27 @@ async def test_target_dry_reads_back_as_target_dry(bound: GreeDevice) -> None:
     Falling back on a falsy value here would report every drying device as
     disabled, and the humidity target could then never be set.
     """
-    bound.set_operation_mode(OperationMode.cool)
-    bound.set_feature_humidity_control(HumidityControlMode.target_dry)
+    bound.features[Mode].set(OperationMode.cool)
+    bound.features[HumidityControl].set(HumidityControlMode.target_dry)
 
-    assert bound.feature_humidity_control is HumidityControlMode.target_dry
+    assert bound.features[HumidityControl].value is HumidityControlMode.target_dry
 
 
 async def test_the_same_humidity_mode_again_keeps_the_target(
     unit: FakeGreeDevice, bound: GreeDevice
 ) -> None:
     """Restore Entities sends the mode at each start. That must not reset Dwet."""
-    bound.set_operation_mode(OperationMode.cool)
-    bound.set_feature_humidity_control(HumidityControlMode.target_dry)
-    bound.set_feature_humidity_control_target(60)
+    bound.features[Mode].set(OperationMode.cool)
+    bound.features[HumidityControl].set(HumidityControlMode.target_dry)
+    bound.features[HumidityControl].set_target(60)
     await bound.push_device_status()
     unit.reset_record()
 
-    bound.set_feature_humidity_control(HumidityControlMode.target_dry)
+    bound.features[HumidityControl].set(HumidityControlMode.target_dry)
     await bound.push_device_status()
 
     assert [pack for pack in unit.packs if pack.get("t") == "cmd"] == []
-    assert bound.feature_humidity_control_target == 60
+    assert bound.features[HumidityControl].target == 60
     assert unit.values[GreeProp.FEATURE_HUMIDITY_TARGET.value] == 9
 
 
@@ -1945,10 +1982,10 @@ def target_dry_again(device: GreeDevice, mode: OperationMode) -> int:
     A mode change turns Humidity Control off, as the unit forgets the target.
     """
     other = OperationMode.dry if mode is OperationMode.cool else OperationMode.cool
-    device.set_operation_mode(other)
-    device.set_operation_mode(mode)
-    device.set_feature_humidity_control(HumidityControlMode.target_dry)
-    return device.feature_humidity_control_target
+    device.features[Mode].set(other)
+    device.features[Mode].set(mode)
+    device.features[HumidityControl].set(HumidityControlMode.target_dry)
+    return device.features[HumidityControl].target
 
 
 async def test_a_humidity_target_is_learned_from_a_read(
@@ -1963,23 +2000,23 @@ async def test_a_humidity_target_is_learned_from_a_read(
 
 async def test_a_humidity_target_that_was_set_is_recalled(bound: GreeDevice) -> None:
     """Target dry starts at the last target of the mode, not at the lowest."""
-    bound.set_operation_mode(OperationMode.cool)
-    bound.set_feature_humidity_control(HumidityControlMode.target_dry)
-    bound.set_feature_humidity_control_target(60)
+    bound.features[Mode].set(OperationMode.cool)
+    bound.features[HumidityControl].set(HumidityControlMode.target_dry)
+    bound.features[HumidityControl].set_target(60)
 
-    bound.set_operation_mode(OperationMode.heat)
+    bound.features[Mode].set(OperationMode.heat)
 
     assert target_dry_again(bound, OperationMode.cool) == 60
 
 
 async def test_each_mode_keeps_its_own_humidity_target(bound: GreeDevice) -> None:
     """Cool and Dry have different ranges, so each keeps its own target."""
-    bound.set_operation_mode(OperationMode.cool)
-    bound.set_feature_humidity_control(HumidityControlMode.target_dry)
-    bound.set_feature_humidity_control_target(60)
+    bound.features[Mode].set(OperationMode.cool)
+    bound.features[HumidityControl].set(HumidityControlMode.target_dry)
+    bound.features[HumidityControl].set_target(60)
 
     assert target_dry_again(bound, OperationMode.dry) == 30
-    bound.set_feature_humidity_control_target(50)
+    bound.features[HumidityControl].set_target(50)
 
     assert target_dry_again(bound, OperationMode.cool) == 60
     assert target_dry_again(bound, OperationMode.dry) == 50
@@ -2001,7 +2038,7 @@ async def test_no_humidity_target_is_learned_while_values_are_held(
     """A read that may mix old and new values is not trusted."""
     bound = bound_sub_unit
     unit.apply_commands = False
-    bound.set_power_mode(False)
+    bound.features[Power].set(False)
     await bound.push_device_status()
     report_humidity_control(unit, OperationMode.cool, HumidityControlMode.target_dry, 9)
 
@@ -2018,9 +2055,9 @@ async def test_no_humidity_target_is_learned_in_smart_dry(
     report_humidity_control(unit, OperationMode.cool, HumidityControlMode.smart_dry, 9)
     await bound.fetch_device_status()
 
-    bound.set_feature_humidity_control(HumidityControlMode.target_dry)
+    bound.features[HumidityControl].set(HumidityControlMode.target_dry)
 
-    assert bound.feature_humidity_control_target == 40
+    assert bound.features[HumidityControl].target == 40
 
 
 #
@@ -2040,7 +2077,7 @@ async def test_sleep_reports_normal_when_the_unit_says_on_without_a_type(
     device, transport = await bind(unit)
 
     try:
-        assert device.feature_sleep is SleepMode.normal
+        assert device.features[Sleep].value is SleepMode.normal
     finally:
         await transport.disconnect()
         unit.close()
@@ -2062,7 +2099,7 @@ async def test_sleep_reports_disabled_when_the_unit_says_off_with_a_type(
     device, transport = await bind(unit)
 
     try:
-        assert device.feature_sleep is SleepMode.disabled
+        assert device.features[Sleep].value is SleepMode.disabled
     finally:
         await transport.disconnect()
         unit.close()
@@ -2192,8 +2229,8 @@ async def test_auxiliary_heat_reads_the_reported_mode(
     device, transport = await bind(unit)
 
     try:
-        assert device.supports_property(GreeProp.FEAT_AUXILIARY_HEAT)
-        assert device.feature_auxiliary_heat is AuxiliaryHeatMode.off
+        assert device.state.uses(GreeProp.FEAT_AUXILIARY_HEAT)
+        assert device.features[AuxiliaryHeat].value is AuxiliaryHeatMode.off
     finally:
         await transport.disconnect()
 
@@ -2218,7 +2255,7 @@ async def test_each_auxiliary_heat_mode_sends_its_value(
 
     try:
         unit.reset_record()
-        device.set_feature_auxiliary_heat(mode)
+        device.features[AuxiliaryHeat].set(mode)
         await device.push_device_status()
 
         commands = [pack for pack in unit.packs if pack.get("t") == "cmd"]
@@ -2226,7 +2263,7 @@ async def test_each_auxiliary_heat_mode_sends_its_value(
         sent = dict(zip(commands[0]["opt"], commands[0]["p"], strict=True))
         assert sent[GreeProp.FEAT_AUXILIARY_HEAT.value] == wire_value
         assert unit.values[GreeProp.FEAT_AUXILIARY_HEAT.value] == wire_value
-        assert device.feature_auxiliary_heat is mode
+        assert device.features[AuxiliaryHeat].value is mode
     finally:
         await transport.disconnect()
 
@@ -2237,8 +2274,8 @@ async def test_a_unit_without_auxiliary_heat_drops_it(unit: FakeGreeDevice) -> N
     device, transport = await bind(unit)
 
     try:
-        assert not device.supports_property(GreeProp.FEAT_AUXILIARY_HEAT)
-        assert device.feature_auxiliary_heat is None
+        assert not device.state.uses(GreeProp.FEAT_AUXILIARY_HEAT)
+        assert read(device, AuxiliaryHeat) is None
 
         unit.reset_record()
         await device.fetch_device_status()
@@ -2261,8 +2298,8 @@ async def test_an_empty_auxiliary_heat_answer_drops_it(unit: FakeGreeDevice) -> 
     device, transport = await bind(unit)
 
     try:
-        assert not device.supports_property(GreeProp.FEAT_AUXILIARY_HEAT)
-        assert device.feature_auxiliary_heat is None
+        assert not device.state.uses(GreeProp.FEAT_AUXILIARY_HEAT)
+        assert read(device, AuxiliaryHeat) is None
     finally:
         await transport.disconnect()
 
@@ -2277,11 +2314,11 @@ async def test_the_uv_lamp_sends_uvccontrol(
     device, transport = await bind(unit)
 
     try:
-        assert device.supports_property(GreeProp.FEAT_UV_LAMP)
-        assert device.feature_uv_lamp is (not on)
+        assert device.state.uses(GreeProp.FEAT_UV_LAMP)
+        assert device.features[UvLamp].value is (not on)
 
         unit.reset_record()
-        device.set_feature_uv_lamp(on)
+        device.features[UvLamp].set(on)
         await device.push_device_status()
 
         commands = [pack for pack in unit.packs if pack.get("t") == "cmd"]
@@ -2289,7 +2326,7 @@ async def test_the_uv_lamp_sends_uvccontrol(
         sent = dict(zip(commands[0]["opt"], commands[0]["p"], strict=True))
         assert sent[GreeProp.FEAT_UV_LAMP.value] == wire_value
         assert unit.values[GreeProp.FEAT_UV_LAMP.value] == wire_value
-        assert device.feature_uv_lamp is on
+        assert device.features[UvLamp].value is on
     finally:
         await transport.disconnect()
 
@@ -2300,7 +2337,7 @@ async def test_a_unit_without_a_uv_lamp_drops_it(unit: FakeGreeDevice) -> None:
     device, transport = await bind(unit)
 
     try:
-        assert not device.supports_property(GreeProp.FEAT_UV_LAMP)
+        assert not device.state.uses(GreeProp.FEAT_UV_LAMP)
 
         unit.reset_record()
         await device.fetch_device_status()
@@ -2325,8 +2362,8 @@ async def test_an_unknown_auxiliary_heat_value_reads_as_no_mode(
     device, transport = await bind(unit)
 
     try:
-        assert device.supports_property(GreeProp.FEAT_AUXILIARY_HEAT)
-        assert device.feature_auxiliary_heat is None
+        assert device.state.uses(GreeProp.FEAT_AUXILIARY_HEAT)
+        assert device.features[AuxiliaryHeat].value is None
     finally:
         await transport.disconnect()
 
@@ -2414,11 +2451,11 @@ async def test_the_bind_asks_for_props_outside_the_capabilities(
         assert GreeProp.FEAT_ENERGY_SAVING.value in asked
         assert GreeProp.FEAT_SMART_HEAT_8C.value in asked
 
-        assert device.detects_property(GreeProp.FEAT_ENERGY_SAVING)
-        assert not device.supports_property(GreeProp.FEAT_ENERGY_SAVING)
-        assert device.detects_property(GreeProp.BEEPER)
-        assert not device.supports_property(GreeProp.BEEPER)
-        assert device.supports_property(GreeProp.POWER)
+        assert device.state.answers(GreeProp.FEAT_ENERGY_SAVING)
+        assert not device.state.uses(GreeProp.FEAT_ENERGY_SAVING)
+        assert device.state.answers(GreeProp.BEEPER)
+        assert not device.state.uses(GreeProp.BEEPER)
+        assert device.state.uses(GreeProp.POWER)
     finally:
         await transport.disconnect()
 
@@ -2453,9 +2490,9 @@ async def test_the_capabilities_do_not_change_detection(
     )
 
     try:
-        assert not gated.detects_property(GreeProp.FEAT_HEALTH)
+        assert not gated.state.answers(GreeProp.FEAT_HEALTH)
         for prop in GreeProp:
-            assert gated.detects_property(prop) == full.detects_property(prop), prop
+            assert gated.state.answers(prop) == full.state.answers(prop), prop
     finally:
         await full_transport.disconnect()
         await gated_transport.disconnect()
@@ -2472,9 +2509,9 @@ async def test_a_second_bind_keeps_the_gating_and_the_detection(
             local_controller_mac=unit.mac, local_transport=transport
         )
 
-        assert device.detects_property(GreeProp.FEAT_ENERGY_SAVING)
-        assert device.detects_property(GreeProp.FEAT_SMART_HEAT_8C)
-        assert not device.supports_property(GreeProp.FEAT_ENERGY_SAVING)
+        assert device.state.answers(GreeProp.FEAT_ENERGY_SAVING)
+        assert device.state.answers(GreeProp.FEAT_SMART_HEAT_8C)
+        assert not device.state.uses(GreeProp.FEAT_ENERGY_SAVING)
 
         unit.reset_record()
         await device.fetch_device_status()
@@ -2493,7 +2530,7 @@ async def test_push_leaves_out_the_beeper_when_its_feature_is_off(
     device, transport = await bind_with(unit, WITHOUT_ENERGY_SAVING_SMART_HEAT_BEEPER)
 
     try:
-        device.set_power_mode(False)
+        device.features[Power].set(False)
         unit.reset_record()
 
         await device.push_device_status()
@@ -2514,7 +2551,7 @@ async def test_push_sends_the_beeper_when_its_feature_is_on(
     device, transport = await bind_with(unit, WITHOUT_SLEEP_ENERGY_SAVING)
 
     try:
-        device.set_power_mode(False)
+        device.features[Power].set(False)
         unit.reset_record()
 
         await device.push_device_status()
@@ -2535,8 +2572,8 @@ async def test_sleep_leaves_unsupported_features_alone(
     device, transport = await bind_with(unit, WITHOUT_ENERGY_SAVING_SMART_HEAT_BEEPER)
 
     try:
-        device.set_operation_mode(OperationMode.cool)
-        device.set_feature_sleep(SleepMode.normal)
+        device.features[Mode].set(OperationMode.cool)
+        device.features[Sleep].set(SleepMode.normal)
         unit.reset_record()
 
         await device.push_device_status()
@@ -2559,10 +2596,10 @@ async def test_smart_heat_leaves_unsupported_features_alone(
     device, transport = await bind_with(unit, WITHOUT_SLEEP_ENERGY_SAVING)
 
     try:
-        device.set_operation_mode(OperationMode.heat)
-        device.set_feature_smart_heat(True)
+        device.features[Mode].set(OperationMode.heat)
+        device.features[SmartHeat].set(True)
 
-        assert device.feature_smart_heat is True
+        assert device.features[SmartHeat].value is True
         assert not any(
             "is unsupported on this device" in line for line in gree_logs.messages()
         )
@@ -2577,10 +2614,10 @@ async def test_energy_saving_leaves_unsupported_features_alone(
     device, transport = await bind_with(unit, WITHOUT_SLEEP_SMART_HEAT)
 
     try:
-        device.set_operation_mode(OperationMode.cool)
-        device.set_feature_energy_saving(True)
+        device.features[Mode].set(OperationMode.cool)
+        device.features[EnergySaving].set(True)
 
-        assert device.feature_energy_saving is True
+        assert device.features[EnergySaving].value is True
         assert not any(
             "is unsupported on this device" in line for line in gree_logs.messages()
         )
@@ -2606,8 +2643,8 @@ async def test_energy_total_reads_elcall_in_tenths_of_kwh(
     device, transport = await bind(unit)
 
     try:
-        assert device.supports_property(GreeProp.SENSOR_ENERGY_TOTAL)
-        assert device.energy_total_kwh == expected_kwh
+        assert device.state.uses(GreeProp.SENSOR_ENERGY_TOTAL)
+        assert device.features[EnergyTotal].value == expected_kwh
     finally:
         await transport.disconnect()
 
@@ -2619,9 +2656,9 @@ async def test_a_zero_elcall_without_elcen_is_dropped(unit: FakeGreeDevice) -> N
     device, transport = await bind(unit)
 
     try:
-        assert not device.supports_property(GreeProp.SENSOR_ENERGY_ENABLED)
-        assert not device.supports_property(GreeProp.SENSOR_ENERGY_TOTAL)
-        assert device.energy_total_kwh is None
+        assert not device.state.uses(GreeProp.SENSOR_ENERGY_ENABLED)
+        assert not device.state.uses(GreeProp.SENSOR_ENERGY_TOTAL)
+        assert read(device, EnergyTotal) is None
 
         unit.reset_record()
         await device.fetch_device_status()
@@ -2632,7 +2669,7 @@ async def test_a_zero_elcall_without_elcen_is_dropped(unit: FakeGreeDevice) -> N
 
         # ElcAll is not accepted from a push either.
         device._process_new_state({GreeProp.SENSOR_ENERGY_TOTAL.value: "0"})  # noqa: SLF001
-        assert device.energy_total_kwh is None
+        assert read(device, EnergyTotal) is None
     finally:
         await transport.disconnect()
 
@@ -2644,24 +2681,24 @@ async def test_a_counting_elcall_without_elcen_is_kept(unit: FakeGreeDevice) -> 
     device, transport = await bind(unit)
 
     try:
-        assert not device.supports_property(GreeProp.SENSOR_ENERGY_ENABLED)
-        assert device.supports_property(GreeProp.SENSOR_ENERGY_TOTAL)
-        assert device.energy_total_kwh == 290.8
+        assert not device.state.uses(GreeProp.SENSOR_ENERGY_ENABLED)
+        assert device.state.uses(GreeProp.SENSOR_ENERGY_TOTAL)
+        assert device.features[EnergyTotal].value == 290.8
     finally:
         await transport.disconnect()
 
 
 async def test_energy_total_updates_on_poll(unit: FakeGreeDevice) -> None:
-    """A new ElcAll reading updates energy_total_kwh on the next poll."""
+    """A new ElcAll reading updates EnergyTotal on the next poll."""
     unit.values[GreeProp.SENSOR_ENERGY_TOTAL.value] = 2908
     device, transport = await bind(unit)
 
     try:
-        assert device.energy_total_kwh == 290.8
+        assert device.features[EnergyTotal].value == 290.8
 
         unit.values[GreeProp.SENSOR_ENERGY_TOTAL.value] = 2915
         await device.fetch_device_status()
-        assert device.energy_total_kwh == 291.5
+        assert device.features[EnergyTotal].value == 291.5
     finally:
         await transport.disconnect()
 
@@ -2674,8 +2711,8 @@ async def test_a_unit_without_energy_meter_drops_elcall(
     device, transport = await bind(unit)
 
     try:
-        assert not device.supports_property(GreeProp.SENSOR_ENERGY_TOTAL)
-        assert device.energy_total_kwh is None
+        assert not device.state.uses(GreeProp.SENSOR_ENERGY_TOTAL)
+        assert read(device, EnergyTotal) is None
 
         unit.reset_record()
         await device.fetch_device_status()
@@ -2693,8 +2730,8 @@ async def test_an_empty_energy_answer_drops_elcall(unit: FakeGreeDevice) -> None
     device, transport = await bind(unit)
 
     try:
-        assert not device.supports_property(GreeProp.SENSOR_ENERGY_TOTAL)
-        assert device.energy_total_kwh is None
+        assert not device.state.uses(GreeProp.SENSOR_ENERGY_TOTAL)
+        assert read(device, EnergyTotal) is None
     finally:
         await transport.disconnect()
 
@@ -2708,9 +2745,9 @@ async def test_elcen_over_udp_without_elcall_drops_both(
     device, transport = await bind(unit)
 
     try:
-        assert not device.supports_property(GreeProp.SENSOR_ENERGY_ENABLED)
-        assert not device.supports_property(GreeProp.SENSOR_ENERGY_TOTAL)
-        assert device.energy_total_kwh is None
+        assert not device.state.uses(GreeProp.SENSOR_ENERGY_ENABLED)
+        assert not device.state.uses(GreeProp.SENSOR_ENERGY_TOTAL)
+        assert read(device, EnergyTotal) is None
 
         unit.reset_record()
         await device.fetch_device_status()
@@ -2720,7 +2757,7 @@ async def test_elcen_over_udp_without_elcall_drops_both(
 
         # ElcAll is not accepted from anywhere else either.
         device._process_new_state({GreeProp.SENSOR_ENERGY_TOTAL.value: "2908"})  # noqa: SLF001
-        assert device.energy_total_kwh is None
+        assert read(device, EnergyTotal) is None
     finally:
         await transport.disconnect()
 
@@ -2734,9 +2771,9 @@ async def test_elcen_keeps_accepting_pushed_elcall_when_poll_omits_it(
     device, transport = await bind_over_mqtt(broker, unit)
 
     try:
-        assert device.supports_property(GreeProp.SENSOR_ENERGY_ENABLED)
-        assert not device.supports_property(GreeProp.SENSOR_ENERGY_TOTAL)
-        assert device.energy_total_kwh is None
+        assert device.state.uses(GreeProp.SENSOR_ENERGY_ENABLED)
+        assert not device.state.uses(GreeProp.SENSOR_ENERGY_TOTAL)
+        assert read(device, EnergyTotal) is None
 
         # ElcAll is no longer polled, so subsequent polls do not ask for it.
         unit.reset_record()
@@ -2751,8 +2788,8 @@ async def test_elcen_keeps_accepting_pushed_elcall_when_poll_omits_it(
 
         # An unsolicited status push carrying ElcAll is still accepted.
         device._process_new_state({GreeProp.SENSOR_ENERGY_TOTAL.value: "2908"})  # noqa: SLF001
-        assert device.supports_property(GreeProp.SENSOR_ENERGY_TOTAL)
-        assert device.energy_total_kwh == 290.8
+        assert device.state.uses(GreeProp.SENSOR_ENERGY_TOTAL)
+        assert device.features[EnergyTotal].value == 290.8
     finally:
         await transport.disconnect()
 

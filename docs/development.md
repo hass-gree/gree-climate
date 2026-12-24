@@ -86,7 +86,15 @@ and says what to report.
 | `test_discovery_vrf.py` | A gateway with sub-devices: the three request forms, joining their lists, both reply shapes, gateways side by side |
 | `test_discovery_merge.py` | Cloud discovery and merging it with the local list |
 | `test_cloud_api.py` | Login, homes, devices, duplicates, firmware info |
-| `test_device_state.py` | Reads, pending values, held values and their TTL, what counts as supported, pruning |
+| `test_kind_pins.py` | What each kind of unit polls and sends, recorded before the feature components: the ordered poll columns of a standalone unit (with and without Quiet configured), a VRF unit, the ducted unit and a zone, and the commands one user action sends in wire order, with what the device reads after it. Every device call goes through `act()` and `snapshot()` |
+| `test_features.py` | The feature components: lookup with `get()` and `[]`, `used()` and `offers()`, the filter after the bind, `value()` and `set()` of a missing feature, the order of the columns after a rule, the log of a feature that is turned off, the same feature order for every kind, the log of the answered and the used features, the facts of each kind, the modes of each feature, the default columns every kind keeps, and the guard of `on_user_write` |
+| `test_device_capabilities.py` | `device_capabilities()`: which columns are polled and written for the features and climate options the user chose |
+| `test_forced_column.py` | A sensor with several columns whose column the user picks: what is polled, the fallback, another kind of unit, a second bind |
+| `test_half_degrees.py` | Half degrees Celsius and the temperature unit: which columns are written and read for each combination a unit answers |
+| `test_select.py` | The options and the state of the Humidity Control select per operation mode |
+| `test_setpoint_memory.py` | `SetpointMemory`: what it learns and what it sends after a mode change, for zones and for a normal unit |
+| `test_zone_controller.py` | A zone controller: discovery names, detection, mode numbers, turbo as a fan speed, zone targets and their unit |
+| `test_device_state.py` | Reads, pending values, held values and their TTL, when a property is used, pruning |
 | `test_device_api_client.py` | Bind and its log levels, the column probe (its order, the test unit, silence above the limit, a module that drops off the network after a large request, issue 691), diagnostic sweeps and the canary, listeners, one bind shared by the sub-units of a controller |
 | `test_device.py` | The poll cycle, a bind on a unit that drops off the network after a large request (issue 691), the second status read at bind over the cloud, a copy of an empty info sweep reply at bind (replay of a 5.0.9 log), a V2 info reply that is not UTF-8, a failed first status that takes the device off the transport, a failed command and the Quiet fallback, and the rules between features |
 | `config_flow/test_setup.py` | The user flow with cloud and LAN, closing it after the login, the YAML import and why it refuses reconfigure, reauth after the broker refuses the token, a failed bind or first refresh that leaves no MQTT client connected, a failed bind next to a parallel one that leaves no unit on a transport |
@@ -94,15 +102,22 @@ and says what to report.
 | `config_flow/test_registry_lookup.py` | `get_device_by_identifier` finds only the device of its own config entry |
 | `config_flow/test_compressor.py` | Compressor entities with and without compressor data and with and without the feature Compressor Running, disabled by default and in the Diagnostic category, the outdoor sensor of a new and an existing device, `hvac_action`, the repair issue `compressor_frequency_zero` |
 | `config_flow/test_auto_switches.py` | Auto Display Light and Auto X-Fan switches: restoring or turning them off leaves the unit's Display Light and X-Fan unchanged |
+| `config_flow/test_missing_columns.py` | Every platform on a unit that leaves out one column, for each polled column: all entities are set up and read without an error. Also the entities that go away with their column, and a zone without `Pow` |
+| `config_flow/test_feature_defaults.py` | Which features are on by default, the opt-in features, and what Edit device offers on a running device |
+| `config_flow/test_room_temperature_column.py` | The option "Room temperature from": the form, Edit device, YAML and the texts |
+| `config_flow/test_half_degrees.py` | The option "Use half-degrees °C": the form, the climate step, and the old step from an entry, a YAML block or 4.x |
+| `config_flow/test_auto_target_temperature.py` | The target temperature in Auto, through the climate entity |
+| `config_flow/test_zone_auto.py` | Auto on a zone controller: the zone number is unavailable and no targets are sent |
+| `config_flow/test_setpoint_memory_climate.py` | The target temperature per mode through the climate entity, over a mode change, a reload and a restart |
+| `config_flow/test_services.py` | `get_prop_values`: finding the device, an unloaded entry, an unknown device |
+| `config_flow/test_controller_label.py` | The model and name of a controller device |
 | `config_flow/test_energy.py` | Cumulative energy sensor (`ElcAll`): created and enabled when reported (at 0 only with `ElcEn=1`), updated on poll, omitted when the unit does not answer `ElcAll` or answers 0 without `ElcEn=1`, a pushed `ElcAll` over the cloud and no sensor for the same unit over UDP, restored over a reload, also when shown in another unit, restore data stored for the Energy sensor only, never falling back to an older value |
 | `config_flow/test_translations.py` | Every config flow key, exception and sensor name has a text in every language; every language has exactly the keys and placeholders of `en` |
 | `config_flow/test_config_schema.py` | The `gree_custom:` YAML schema: the shipped `manual-configuration.yaml`, the defaults of a minimal device, the VRF MAC forms, and the blocks it refuses |
 | `config_flow/test_migration_convert.py` | The 4.x to 5.0 conversion in `migration.py`: defaults left out, swing modes by wire value, the VRF key, the unique ID map and the generated YAML block |
 | `config_flow/test_legacy_entries_repair.py` | The repair issue `legacy_entries` and its fix flow: which disabled 4.x entries it offers and removes, and which it keeps (an enabled entry, a device that did not move, an entry a YAML device needs, the built-in `gree` entry, an installed 4.x folder) |
 
-783 tests in all, protocol and config flow together (HA 2026.11.1, December 2026). The protocol tests cover about 94 percent of `aiogree/`.
-One config flow test is a strict `xfail`: it shows a known defect and starts to
-fail as soon as the defect is fixed, so the marker gets removed with the fix.
+1000 tests in all, protocol and config flow together (HA 2026.11.1, December 2026). The protocol tests cover about 94 percent of `aiogree/`.
 Check the coverage of the day with:
 
 ```bash
@@ -113,10 +128,13 @@ That needs `pytest-cov`, which is not a dependency of the suite.
 
 ### What is not covered yet
 
-The entities, the poll cycle of the coordinator, the services, the DHCP step
-and the migration steps from 4.x that move entities and entries (the conversion
-of the config and the removal of old entries by the repair are covered). The config flow tests set entries up and unload
-them, so the entities are created, but no test checks what they show.
+- What every entity shows. `test_missing_columns.py` only checks that each one
+  is set up and read without an error. The values are tested for a few, such as
+  the climate entity, the energy sensor and the Humidity Control select.
+- The poll cycle of the coordinator and the DHCP step.
+- The service `get_prop_values_all`.
+- The migration steps from 4.x that move entities and entries. The conversion
+  of the config and the removal of old entries by the repair are covered.
 
 So a green suite does not mean a change is safe. Say in the PR what else you
 tested.
