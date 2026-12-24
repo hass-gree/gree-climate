@@ -891,9 +891,9 @@ async def test_a_telemetry_zero_after_a_power_cut_is_not_a_reading(
             )
             await device.fetch_device_status()
             assert (
-                device.compressor_temperature_c,
-                device.indoor_coil_temperature_c,
-                device.outdoor_coil_temperature_c,
+                device.features[CompressorTemperature].value,
+                device.features[IndoorCoilTemperature].value,
+                device.features[OutdoorCoilTemperature].value,
             ) == expected
     finally:
         await transport.disconnect()
@@ -914,7 +914,7 @@ async def test_a_telemetry_zero_without_the_offset_is_zero_degrees(
     try:
         unit.values[GreeProp.SENSOR_OUTDOOR_COIL_TEMPERATURE.value] = 0
         await device.fetch_device_status()
-        assert device.outdoor_coil_temperature_c == 0
+        assert device.features[OutdoorCoilTemperature].value == 0
     finally:
         await transport.disconnect()
 

@@ -288,7 +288,20 @@ class _TelemetryTemperature(ColumnFeature[int]):
         raw_c = self._read(self.column)
         if raw_c is None:
             return None
-        return int(self.resolver.evaluate(raw_c, assume_offset=_room_has_offset(self)))
+
+        room_has_offset = _room_has_offset(self)
+
+        # A unit that starts up answers 0 until it has a reading (issue 699).
+        # With the offset that is -40 degrees. The resolver must not see it,
+        # because it would decide "no offset" until the next start. Without
+        # the offset, 0 is a normal coil temperature.
+        has_offset = self.resolver.has_offset
+        if has_offset is None:
+            has_offset = room_has_offset
+        if raw_c == 0 and has_offset is not False:
+            return None
+
+        return int(self.resolver.evaluate(raw_c, assume_offset=room_has_offset))
 
 
 class CompressorTemperature(_TelemetryTemperature):
