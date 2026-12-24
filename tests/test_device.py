@@ -857,6 +857,68 @@ async def test_telemetry_temperatures_follow_the_room_sensor_offset(
         await transport.disconnect()
 
 
+async def test_a_telemetry_zero_after_a_power_cut_is_not_a_reading(
+    unit: FakeGreeDevice,
+) -> None:
+    """Issue 699: a unit that starts up answers 0 until it has a reading.
+
+    With the offset, raw 0 is -40 degrees. The resolver keeps its lowest value
+    until the next start, so a 0 there decided "no offset" for good, and the
+    coil showed 81 degrees instead of 41.
+    """
+    unit.values.update(
+        {
+            GreeProp.SENSOR_INDOOR_TEMPERATURE_1.value: 62,
+            GreeProp.SENSOR_COMPRESSOR_TEMPERATURE.value: 72,
+            GreeProp.SENSOR_INDOOR_COIL_TEMPERATURE.value: 72,
+            GreeProp.SENSOR_OUTDOOR_COIL_TEMPERATURE.value: 42,
+        }
+    )
+    device, transport = await bind(unit)
+
+    try:
+        for compressor, indoor_coil, outdoor_coil, expected in (
+            (0, 0, 0, (None, None, None)),
+            (74, 62, 41, (34, 22, 1)),
+            (83, 81, 38, (43, 41, -2)),
+        ):
+            unit.values.update(
+                {
+                    GreeProp.SENSOR_COMPRESSOR_TEMPERATURE.value: compressor,
+                    GreeProp.SENSOR_INDOOR_COIL_TEMPERATURE.value: indoor_coil,
+                    GreeProp.SENSOR_OUTDOOR_COIL_TEMPERATURE.value: outdoor_coil,
+                }
+            )
+            await device.fetch_device_status()
+            assert (
+                device.features[CompressorTemperature].value,
+                device.features[IndoorCoilTemperature].value,
+                device.features[OutdoorCoilTemperature].value,
+            ) == expected
+    finally:
+        await transport.disconnect()
+
+
+async def test_a_telemetry_zero_without_the_offset_is_zero_degrees(
+    unit: FakeGreeDevice,
+) -> None:
+    """A unit that sends plain Celsius can have a coil at 0 degrees."""
+    unit.values.update(
+        {
+            GreeProp.SENSOR_INDOOR_TEMPERATURE_1.value: 20,
+            GreeProp.SENSOR_OUTDOOR_COIL_TEMPERATURE.value: 5,
+        }
+    )
+    device, transport = await bind(unit)
+
+    try:
+        unit.values[GreeProp.SENSOR_OUTDOOR_COIL_TEMPERATURE.value] = 0
+        await device.fetch_device_status()
+        assert device.features[OutdoorCoilTemperature].value == 0
+    finally:
+        await transport.disconnect()
+
+
 async def test_the_indoor_coil_is_not_the_room_temperature(
     unit: FakeGreeDevice,
 ) -> None:
