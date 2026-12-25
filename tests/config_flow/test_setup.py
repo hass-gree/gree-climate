@@ -29,6 +29,7 @@ from custom_components.gree_custom.const import (
     CONF_DEVICES,
     CONF_EXTRA_SCAN_HOSTS,
     CONF_MAC_CONTROLLER_CLOUD,
+    CONF_MAX_ONLINE_ATTEMPTS,
     CONF_PREFER_CLOUD,
     CONF_UID,
     CONFENTRY_ID_LOCAL_ONLY,
@@ -43,7 +44,13 @@ from homeassistant.config_entries import (
     ConfigEntry,
     ConfigEntryState,
 )
-from homeassistant.const import CONF_DISCOVERY, CONF_HOST, CONF_NAME, CONF_PORT
+from homeassistant.const import (
+    CONF_DISCOVERY,
+    CONF_HOST,
+    CONF_NAME,
+    CONF_PORT,
+    CONF_TIMEOUT,
+)
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import ConfigEntryNotReady
@@ -711,3 +718,43 @@ async def test_a_new_address_found_by_discovery_is_saved(
         CONF_DEVICE_CONNECTION_LOCAL
     ]
     assert old_local[CONF_HOST] != new_host
+
+
+async def test_the_bind_in_the_flow_uses_the_connection_settings(
+    hass: HomeAssistant, gree: GreeEnv, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Issue 710: the flow must not bind with the default timeout and attempts."""
+    transports: list[GreeUdpTransport] = []
+    real_init = GreeUdpTransport.__init__
+
+    def recording_init(self: GreeUdpTransport, *args: Any, **kwargs: Any) -> None:
+        real_init(self, *args, **kwargs)
+        transports.append(self)
+
+    host = await gree.start_udp(gree.devices[MAC_A])
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_DISCOVERY: ["local"]}
+    )
+    result = await submit(hass, result, **{CONF_EXTRA_SCAN_HOSTS: [host]})
+    result = await submit(hass, result, **{CONF_DEVICES: [MAC_A]})
+    assert result["step_id"] == "connection_options"
+
+    monkeypatch.setattr(GreeUdpTransport, "__init__", recording_init)
+    result = await submit(
+        hass,
+        result,
+        **{
+            CONF_DEVICE_CONNECTION_LOCAL: {
+                CONF_MAX_ONLINE_ATTEMPTS: 6,
+                CONF_TIMEOUT: 4,
+            }
+        },
+    )
+
+    assert result["step_id"] == "device_options"
+    assert [(t.max_retries, t.timeout) for t in transports] == [(6, 4)]
+    hass.config_entries.flow.async_abort(result["flow_id"])
+    await hass.async_block_till_done()

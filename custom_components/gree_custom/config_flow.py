@@ -35,6 +35,7 @@ from homeassistant.const import (
     CONF_PASSWORD,
     CONF_PORT,
     CONF_REGION,
+    CONF_TIMEOUT,
     CONF_TOKEN,
 )
 from homeassistant.core import callback
@@ -90,6 +91,7 @@ from .const import (
     CONF_HVAC_MODES,
     CONF_MAC_CONTROLLER_CLOUD,
     CONF_MAC_CONTROLLER_LOCAL,
+    CONF_MAX_ONLINE_ATTEMPTS,
     CONF_PREFER_CLOUD,
     CONF_SWING_HORIZONTAL_MODES,
     CONF_SWING_MODES,
@@ -98,6 +100,8 @@ from .const import (
     CURRENT_CONF_MINOR_VERSION,
     CURRENT_CONF_VERSION,
     DATA_YAML_UNIQUE_IDS,
+    DEFAULT_CONNECTION_MAX_ATTEMPTS,
+    DEFAULT_CONNECTION_TIMEOUT,
     DEFAULT_DEVICE_UID,
     DEFAULT_DISCOVERY_RETRIES,
     DEFAULT_DISCOVERY_TIMEOUT,
@@ -1116,7 +1120,14 @@ class SetupConfigFlow(ConfigFlow, domain=DOMAIN):
         if ip and mac_local_controller:
             local_transport = self._local_transports.get(
                 mac_local_controller
-            ) or GreeUdpTransport(ip_addr=ip, port=port)
+            ) or GreeUdpTransport(
+                ip_addr=ip,
+                port=port,
+                max_retries=local.get(
+                    CONF_MAX_ONLINE_ATTEMPTS, DEFAULT_CONNECTION_MAX_ATTEMPTS
+                ),
+                timeout=local.get(CONF_TIMEOUT, DEFAULT_CONNECTION_TIMEOUT),
+            )
 
         # Reconfigure without a cloud login uses the stored token
         if (
