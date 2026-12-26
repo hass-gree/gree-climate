@@ -355,6 +355,12 @@
             },
             "zone_target_temperature": {
                 "name": "Hedef Sıcaklık"
+            },
+            "powersave_cool_limit": {
+                "name": "Güç Tasarrufu Soğutma Sınırı"
+            },
+            "powersave_heat_limit": {
+                "name": "Güç Tasarrufu Isıtma Sınırı"
             }
         },
         "select": {
@@ -427,6 +433,9 @@
         },
         "auto_target_temperature": {
             "message": "Otomatik modda cihaz kendi hedef sıcaklığını kullanır. Ayarlamak için başka bir moda geçin."
+        },
+        "auto_energy_saving": {
+            "message": "Bölge kontrol cihazında Güç Tasarrufu açıkken Otomatik mod kullanılamaz. Önce Güç Tasarrufu'nu kapatın."
         },
         "entity_unavailable": {
             "message": "Varlık kullanılamıyor."

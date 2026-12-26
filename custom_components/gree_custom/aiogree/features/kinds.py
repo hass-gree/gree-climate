@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from ..api import (
+    QUIET_ON_FALLBACK,
     ZONE_CONTROLLER_FAN_TURBO,
     ZONE_CONTROLLER_MODES,
     ZONE_CONTROLLER_MODES_TO_RAW,
@@ -25,7 +26,7 @@ from ..api import (
     GreeProp,
 )
 from .base import Feature
-from .comfort import AuxiliaryHeat, EnergySaving, Sleep, SmartHeat
+from .comfort import AuxiliaryHeat, EnergySaving, Sleep, SmartHeat, ZoneEnergySaving
 from .fan import Fan, Quiet, Turbo
 from .humidity import HumidityControl
 from .mode import Mode
@@ -109,14 +110,22 @@ def _zone_system_features(kind: DeviceType) -> list[Feature[Any]]:
         ),
         # Its unit column sets the unit of the whole system.
         TemperatureUnit(changeable_without_bit=True),
+        # Quiet, X-Fan and energy saving are for the whole system, and the
+        # ducted unit has them in its own columns. The zones answer these
+        # columns too, always with 0, so they keep the default columns, which
+        # they do not answer. The wall panel turns Quier on with 1.
+        Quiet(GreeProp.FEAT_QUIET_MODE_2, on_value=QUIET_ON_FALLBACK),
+        XFan(GreeProp.FEAT_XFAN_2),
+        ZoneEnergySaving(),
     ]
 
 
 def features_for(kind: DeviceType) -> list[Feature[Any]]:
     """Return a new list of the features of this kind of unit."""
-    own = {type(feature): feature for feature in _zone_system_features(kind)}
+    own = _zone_system_features(kind)
     return [
-        own.get(type(feature), feature)
+        # A kind can also set up a subclass of a feature
+        next((other for other in own if isinstance(other, type(feature))), feature)
         for feature in (
             Power(),
             Mode(),

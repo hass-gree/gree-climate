@@ -355,6 +355,12 @@
             },
             "zone_target_temperature": {
                 "name": "Temperatura docelowa"
+            },
+            "powersave_cool_limit": {
+                "name": "Oszczędzanie energii: limit chłodzenia"
+            },
+            "powersave_heat_limit": {
+                "name": "Oszczędzanie energii: limit grzania"
             }
         },
         "select": {
@@ -427,6 +433,9 @@
         },
         "auto_target_temperature": {
             "message": "W trybie Auto urządzenie używa własnej temperatury docelowej. Aby ją ustawić, przełącz na inny tryb."
+        },
+        "auto_energy_saving": {
+            "message": "W sterowniku stref tryb Auto jest niedostępny, gdy Oszczędzanie energii jest włączone. Najpierw wyłącz Oszczędzanie energii."
         },
         "entity_unavailable": {
             "message": "Encja jest niedostępna."

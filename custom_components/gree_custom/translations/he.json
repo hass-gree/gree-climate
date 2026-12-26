@@ -355,6 +355,12 @@
             },
             "zone_target_temperature": {
                 "name": "טמפרטורת יעד"
+            },
+            "powersave_cool_limit": {
+                "name": "חיסכון בחשמל: גבול קירור"
+            },
+            "powersave_heat_limit": {
+                "name": "חיסכון בחשמל: גבול חימום"
             }
         },
         "select": {
@@ -427,6 +433,9 @@
         },
         "auto_target_temperature": {
             "message": "במצב אוטומטי היחידה משתמשת בטמפרטורת היעד שלה. עברו למצב אחר כדי להגדיר טמפרטורת יעד."
+        },
+        "auto_energy_saving": {
+            "message": "בבקר אזורים, מצב אוטומטי אינו זמין כל עוד חיסכון בחשמל פעיל. כבו קודם את חיסכון בחשמל."
         },
         "entity_unavailable": {
             "message": "הישות אינה זמינה."

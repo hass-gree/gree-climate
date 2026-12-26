@@ -140,6 +140,14 @@ class Feature[T]:
         """Return True while this feature makes the unit ignore the fan and the target."""
         return False
 
+    @property
+    def refused_modes(self) -> tuple[OperationMode, ...]:
+        """The operation modes the unit does not take while this feature is as it is now.
+
+        Mode refuses to set them, see Mode.check. The default refuses none.
+        """
+        return ()
+
     def on_status(self, status: Mapping[str, Any]) -> None:
         """Look at a status that was polled or pushed. The default does nothing."""
 
@@ -289,6 +297,13 @@ class FeatureSet:
     def fan_and_target_ignored(self) -> bool:
         """Return True while any feature has overrides_fan_and_target."""
         return any(feature.overrides_fan_and_target for feature in self._features)
+
+    @property
+    def refused_modes(self) -> frozenset[OperationMode]:
+        """The operation modes that any feature refuses now, see Feature.refused_modes."""
+        return frozenset(
+            mode for feature in self._features for mode in feature.refused_modes
+        )
 
     def __getitem__[F: Feature[Any]](self, kind: type[F]) -> F:
         """Return the feature of this class, or raise GreeFeatureUnavailable."""

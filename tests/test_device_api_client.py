@@ -322,7 +322,9 @@ async def test_a_device_without_a_column_limit(
 
     assert probes == [10, 20, 30, 40, len(POLLED_PROPS)]
     assert any("are not limited" in line for line in gree_logs.messages())
-    assert status_column_counts(device) == [len(POLLED_PROPS)]
+    # The names of the full poll are longer than one pack (MAX_PACK_SIZE), so
+    # it is split by size only
+    assert sum(status_column_counts(device)) == len(POLLED_PROPS)
 
 
 async def test_a_device_with_a_column_limit(gree_logs: RecordingHandler) -> None:

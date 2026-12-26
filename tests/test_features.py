@@ -424,12 +424,18 @@ async def test_a_feature_knows_its_modes(
 def test_a_kind_keeps_the_default_columns_of_a_configurable_feature(
     kind: DeviceType,
 ) -> None:
-    """The poll list is made from the default columns, before the kind is known.
+    """A kind only has other columns where it names them.
 
     Turbo is left out: its column follows the fan modes, and WdSpd stays then.
+    The ducted unit of a zone controller has Quiet, X-Fan and energy saving in
+    its own columns. The capabilities take the columns of every kind, see
+    test_device_capabilities.py.
     """
+    own: tuple[type[Feature[Any]], ...] = (Turbo,)
+    if kind is DeviceType.ZONE_CONTROLLER:
+        own = (Turbo, Quiet, XFan, EnergySaving)
     for feature in features_for(kind):
-        if not isinstance(feature, Turbo):
+        if not isinstance(feature, own):
             assert feature.columns == type(feature)().columns
 
 
@@ -489,10 +495,15 @@ def test_a_rule_does_not_start_a_second_round() -> None:
 
 @pytest.mark.parametrize("kind", list(DeviceType))
 def test_every_kind_has_the_same_features_in_the_same_order(kind: DeviceType) -> None:
-    """The order decides the order of the rules, so a kind cannot change it."""
-    assert [type(f) for f in features_for(kind)] == [
-        type(f) for f in features_for(DeviceType.AC_UNIT)
-    ]
+    """The order decides the order of the rules, so a kind cannot change it.
+
+    A kind may set up a subclass of a feature, in the same place.
+    """
+    features = features_for(kind)
+    standalone = features_for(DeviceType.AC_UNIT)
+    assert len(features) == len(standalone)
+    for feature, default in zip(features, standalone, strict=True):
+        assert isinstance(feature, type(default))
 
 
 def test_the_facts_of_each_kind() -> None:

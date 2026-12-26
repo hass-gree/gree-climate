@@ -355,6 +355,12 @@
             },
             "zone_target_temperature": {
                 "name": "Zieltemperatur"
+            },
+            "powersave_cool_limit": {
+                "name": "Energiespar-Kühlgrenze"
+            },
+            "powersave_heat_limit": {
+                "name": "Energiespar-Heizgrenze"
             }
         },
         "select": {
@@ -427,6 +433,9 @@
         },
         "auto_target_temperature": {
             "message": "Im Modus Auto verwendet das Gerät seine eigene Zieltemperatur. Wechseln Sie in einen anderen Modus, um eine festzulegen."
+        },
+        "auto_energy_saving": {
+            "message": "An einem Zonenregler ist der Modus Auto nicht verfügbar, solange Energiespar an ist. Schalten Sie zuerst Energiespar aus."
         },
         "entity_unavailable": {
             "message": "Die Entität ist nicht verfügbar."

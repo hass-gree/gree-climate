@@ -328,7 +328,21 @@ EXPECTED_POLL: dict[str, list[str]] = {
         "FaultDisplay",
         "CompressorFqy",
     ],
-    "ducted": ["Pow", "Mod", "WdSpd", "TemUnit"],
+    # With Quiet, X-Fan and energy saving with its limits, which the ducted
+    # unit has in its own columns
+    "ducted": [
+        "Pow",
+        "Mod",
+        "WdSpd",
+        "TemUnit",
+        "Quier",
+        "Dry",
+        "EnSvSt",
+        "CoolSvStTemMin",
+        "CSvStTemMinFlg",
+        "HeatSvStTemMax",
+        "HSvStTemMaxFlg",
+    ],
     "zone": ["Pow", "Mod", "WdSpd", "StTem", "StFahFlg", "TemUnit"],
 }
 
@@ -995,11 +1009,13 @@ EXPECTED_ACTIONS: dict[str, dict[str, Any]] = {
             "temperature_unit": "C",
         },
     },
+    # Turbo on turns Quiet off, as on other units. The ducted unit has Quiet
+    # in Quier.
     "ducted_turbo_on": {
         "sent": [
             {
-                "opt": ["WdSpd", "Buzzer_ON_OFF", "BuzzerCtrl"],
-                "p": [6, 1, 0],
+                "opt": ["Quier", "WdSpd", "Buzzer_ON_OFF", "BuzzerCtrl"],
+                "p": [0, 6, 1, 0],
                 "sub": "9424b8c0ffee00",
             }
         ],

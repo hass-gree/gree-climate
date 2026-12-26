@@ -355,6 +355,12 @@
       },
       "zone_target_temperature": {
         "name": "Cieľová teplota"
+      },
+      "powersave_cool_limit": {
+        "name": "Hranica chladenia úsporného režimu"
+      },
+      "powersave_heat_limit": {
+        "name": "Hranica kúrenia úsporného režimu"
       }
     },
     "select": {
@@ -427,6 +433,9 @@
     },
     "auto_target_temperature": {
       "message": "V režime Automaticky jednotka používa vlastnú cieľovú teplotu. Ak ju chcete nastaviť, prepnite na iný režim."
+    },
+    "auto_energy_saving": {
+      "message": "Pri zónovej riadiacej jednotke nie je režim Automaticky dostupný, kým je zapnutý Úsporný režim. Najprv Úsporný režim vypnite."
     },
     "entity_unavailable": {
       "message": "Entita nie je dostupná."

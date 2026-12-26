@@ -355,6 +355,12 @@
             },
             "zone_target_temperature": {
                 "name": "Temperatura desiderata"
+            },
+            "powersave_cool_limit": {
+                "name": "Limite raffreddamento Risparmio energetico"
+            },
+            "powersave_heat_limit": {
+                "name": "Limite riscaldamento Risparmio energetico"
             }
         },
         "select": {
@@ -427,6 +433,9 @@
         },
         "auto_target_temperature": {
             "message": "In modalità Auto l'unità usa la propria temperatura desiderata. Passa a un'altra modalità per impostarla."
+        },
+        "auto_energy_saving": {
+            "message": "Su un controller di zona la modalità Auto non è disponibile mentre Risparmio energetico è attivo. Disattiva prima Risparmio energetico."
         },
         "entity_unavailable": {
             "message": "L'entità non è disponibile."

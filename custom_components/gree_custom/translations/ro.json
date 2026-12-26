@@ -355,6 +355,12 @@
             },
             "zone_target_temperature": {
                 "name": "Temperatură țintă"
+            },
+            "powersave_cool_limit": {
+                "name": "Limită răcire Economisire energie"
+            },
+            "powersave_heat_limit": {
+                "name": "Limită încălzire Economisire energie"
             }
         },
         "select": {
@@ -427,6 +433,9 @@
         },
         "auto_target_temperature": {
             "message": "În modul Auto, unitatea folosește propria temperatură țintă. Treceți la alt mod pentru a seta una."
+        },
+        "auto_energy_saving": {
+            "message": "Pe un controler de zone, modul Auto nu este disponibil cât timp Economisire energie este pornită. Opriți mai întâi Economisire energie."
         },
         "entity_unavailable": {
             "message": "Entitatea nu este disponibilă."

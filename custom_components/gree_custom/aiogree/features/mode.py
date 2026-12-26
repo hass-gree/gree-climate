@@ -4,6 +4,7 @@ from collections.abc import Mapping
 from typing import Any, override
 
 from ..api import GreeProp, OperationMode
+from ..errors import GreeModeUnavailable
 from .base import Feature, WritableColumnFeature
 
 
@@ -47,6 +48,14 @@ class Mode(WritableColumnFeature[OperationMode]):
         if self.read_table is not None:
             return self.read_table.get(raw, OperationMode.auto)
         return OperationMode(raw)
+
+    @override
+    def check(self, value: OperationMode) -> None:
+        """Refuse a mode that another feature keeps the unit out of now."""
+        if value in self.device.features.refused_modes:
+            raise GreeModeUnavailable(
+                f"The unit does not take {value.name} mode in its current state"
+            )
 
     @override
     def write(self, value: OperationMode) -> None:

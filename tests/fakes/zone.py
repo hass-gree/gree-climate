@@ -16,15 +16,37 @@ firmware `362001062617+U-W05SAV1.27.bin` (see docs/protocol.md):
   Written to the ducted unit, all units follow. `StFahFlg` of a zone is its
   bit, like `TemRec`: the half degree in Celsius, the same table in
   Fahrenheit.
+- The ducted unit also has the functions of the wall panel: `Quier` (Quiet,
+  1 is on), `Dry` (X-Fan) and `EnSvSt` (Energy Saving, "Save" on the panel),
+  with its limits `CoolSvStTemMin` and `HeatSvStTemMax` and their bits
+  `CSvStTemMinFlg` and `HSvStTemMaxFlg`, encoded like `StTem` and `StFahFlg`.
+  It does not take Quiet in Turbo: a command that leaves `WdSpd` at 6 puts
+  `Quier` back to 0. The zones answer these columns too, always with 0.
 - Every sub-unit answers the info columns with the name of the controller.
 - A status request with too many columns gets an empty result.
 """
 
 from typing import Any, override
 
-from aiogree.api import ZONE_CONTROLLER_AC_UNIT_SUFFIX, SubListForm
+from aiogree.api import (
+    ZONE_CONTROLLER_AC_UNIT_SUFFIX,
+    ZONE_CONTROLLER_FAN_TURBO,
+    SubListForm,
+)
 
 from .vrf import FakeVrfGateway
+
+# The columns of the functions of the wall panel, as every sub-unit answers them
+# while the functions are off
+PANEL_COLUMNS: dict[str, int] = {
+    "Quier": 0,
+    "Dry": 0,
+    "EnSvSt": 0,
+    "CoolSvStTemMin": 0,
+    "CSvStTemMinFlg": 0,
+    "HeatSvStTemMax": 0,
+    "HSvStTemMaxFlg": 0,
+}
 
 ZONE_CONTROLLER_MAC = "9424b8c0ffee"
 ZONE_CONTROLLER_NAME = "GR-ZCntrlr_5000_02_ffee_EC"
@@ -66,6 +88,7 @@ class FakeZoneController(FakeVrfGateway):
                 "StTem": 0,
                 "TemUnit": 0,
                 "StFahFlg": 0,
+                **PANEL_COLUMNS,
             },
         }
         for zone in self.zone_macs:
@@ -76,6 +99,7 @@ class FakeZoneController(FakeVrfGateway):
                 "StTem": 2,
                 "StFahFlg": 0,
                 "TemUnit": 0,
+                **PANEL_COLUMNS,
             }
         self.info: dict[str, Any] = {
             "name": name,
@@ -146,5 +170,8 @@ class FakeZoneController(FakeVrfGateway):
                 if target == self.ac_unit and option in ("Mod", "WdSpd", "TemUnit"):
                     for other in (self.mac, *self.zone_macs):
                         self.units[other][option] = value
+
+        if target == self.ac_unit and unit["WdSpd"] == ZONE_CONTROLLER_FAN_TURBO:
+            unit["Quier"] = 0
 
         return {"t": "res", "mac": target, "r": 200, "opt": options, "p": values}

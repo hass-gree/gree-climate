@@ -41,7 +41,7 @@ Turbo and Quiet are not fan speeds on the unit but separate features. The integr
 
 - **Turbo** runs the fan at its maximum. Only in Cool and Heat mode. Selecting it in another mode fails with a message.
 - **Quiet** runs the fan at its most quiet speed. The integration turns it on the same way as the Gree app. A unit that does not answer that command gets the other Quiet value once; when the unit takes it, the integration uses it until Home Assistant restarts. The fan mode shows Quiet whenever the unit reports Quiet as on, also when you turned it on with the remote.
-- The unit ignores both while Power Save or Smart Heat 8°C is on. The integration logs that and leaves the setting for when those are turned off.
+- The unit ignores both while Power Save or Smart Heat 8°C is on. The integration logs that and leaves the setting for when those are turned off. The Power Save of a zone controller is different, see [Zone controller](#zone-controller).
 - Turbo and Quiet exclude each other, as in the Gree app: turning one on turns the other off.
 - Selecting a normal speed turns Turbo and Quiet off.
 
@@ -56,6 +56,13 @@ A zone controller (for example the Gree LE60-13/GH) has one ducted unit and up t
 A zone controller is controlled locally. Add it with local discovery, or with both discovery methods: then the AC unit and the zones get the names they have in the Gree app. A cloud-only setup cannot control it, because its WiFi module (ME31-00/C13) uses an older Gree cloud protocol, not MQTT.
 
 - The **AC unit** gets the climate entity. Its HVAC mode and fan mode work as above. Turbo is a fan speed of this unit, in Cool and Heat only. It has no target temperature and no room temperature: the zones have their own target temperature, and the controller does not report the room temperatures of the zones. Turning the AC unit off turns the whole system off. The zones keep their own setting and get it back when the system is turned on again. Its **Temperature Units** select switches the whole controller, the wall panel included, between °C and °F. The zones follow at their next update.
+- The **AC unit** also has these functions of the wall panel:
+  - **Quiet**, a fan mode. Turbo turns it off, and Quiet chosen in Turbo sets the fan to High, as on the wall panel.
+  - **X-Fan**, a switch.
+  - **Power Save**, a switch. It is **Save** on the wall panel. Unlike on other units, it works in every mode but Auto, and it stays on when you change the mode or the fan speed. While it is on, the controller does not take Auto, so choosing Auto fails with a message.
+  - **Power Save Cool Limit** and **Power Save Heat Limit**, two numbers that come with Power Save. While Power Save is on, no zone target is below the cool limit in Cool or above the heat limit in Heat. A limit change moves the zone targets, and they keep the new value after Power Save is turned off.
+
+  An AC unit added before this version does not have them. Turn on X-Fan and Power Save under **Device Features and Modes**, and Quiet under **Fan Speeds**, in **Edit a device**.
 - Each **zone** gets no climate entity, because a zone has no mode of its own. It gets:
 
 | Entity | What it does |
@@ -106,7 +113,7 @@ Each switch needs its feature enabled in **Device Features and Modes**, and the 
 | Health | Health | every mode | Health mode, also called cold plasma or ionizer. |
 | UV Lamp | UV Lamp | every mode | Turns the UV lamp on or off, on units that have one. This is a separate function from Health. Only created when the unit answers the `UvcControl` property. |
 | Anti Direct Blow | Anti Direct Blow | every mode | Moves the deflector so the air does not blow straight at people. |
-| Power Save | Energy Saving | Cool | Energy saving mode. Turning it on turns Sleep and Smart Heat 8°C off. The unit ignores the temperature and fan settings while it is on. |
+| Power Save | Energy Saving | Cool, or every mode but Auto on a zone controller | Energy saving mode. Turning it on turns Sleep and Smart Heat 8°C off. The unit ignores the temperature and fan settings while it is on. On a zone controller it limits the zone targets instead, see [Zone controller](#zone-controller). |
 | Display Light | Display Light | every mode | The display and indicator lights on the unit. Configuration category. |
 | Display Auto Brightness | Display Auto Brightness | when Display Light is on | Lets the light sensor dim the display. Configuration category. |
 | Beeper | Beeper | always | Whether the unit beeps when it receives a command. This is a flag the integration adds to every command, not a state that is read from the unit. Always available, even when the unit is offline. With the Beeper feature turned off, there is no switch and the flag is not sent at all, so the unit keeps its own setting. A press on the remote can then turn the beep back on. Turn the feature off for a unit that does not react to commands with the flag (issue 633). |
@@ -131,6 +138,8 @@ Two switches are integration features. They do not exist on the unit and their s
 | Number | Feature | Available in | Range |
 |---|---|---|---|
 | Humidity Control Target | Humidity Control | Cool or Dry, with Humidity Control on Target humidity | 40 to 80 % in Cool, 30 to 70 % in Dry, steps of 5. The integration remembers the last target of Cool and of Dry until Home Assistant restarts. When you choose Target humidity again in that mode, it sends that target. Without one, it starts at the lowest value of the mode. |
+| Power Save Cool Limit | Energy Saving, on the AC unit of a zone controller | every mode | The lowest zone target in Cool while Power Save is on. 16 to 30 °C or 61 to 86 °F, in whole degrees. Configuration category. |
+| Power Save Heat Limit | Energy Saving, on the AC unit of a zone controller | every mode | The highest zone target in Heat while Power Save is on. 16 to 30 °C or 61 to 86 °F, in whole degrees. Configuration category. |
 
 ## Availability
 

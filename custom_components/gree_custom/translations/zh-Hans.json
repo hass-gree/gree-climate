@@ -355,6 +355,12 @@
             },
             "zone_target_temperature": {
                 "name": "目标温度"
+            },
+            "powersave_cool_limit": {
+                "name": "节能模式制冷下限"
+            },
+            "powersave_heat_limit": {
+                "name": "节能模式制热上限"
             }
         },
         "select": {
@@ -427,6 +433,9 @@
         },
         "auto_target_temperature": {
             "message": "自动模式下，设备使用自己的目标温度。请切换到其他模式后再设置。"
+        },
+        "auto_energy_saving": {
+            "message": "区域控制器在节能模式开启时不能使用自动模式。请先关闭节能模式。"
         },
         "entity_unavailable": {
             "message": "该实体不可用。"

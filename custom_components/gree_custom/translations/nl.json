@@ -355,6 +355,12 @@
             },
             "zone_target_temperature": {
                 "name": "Doeltemperatuur"
+            },
+            "powersave_cool_limit": {
+                "name": "Energiebesparing koelgrens"
+            },
+            "powersave_heat_limit": {
+                "name": "Energiebesparing verwarmingsgrens"
             }
         },
         "select": {
@@ -427,6 +433,9 @@
         },
         "auto_target_temperature": {
             "message": "In de modus Automatisch gebruikt het apparaat zijn eigen doeltemperatuur. Kies een andere modus om er een in te stellen."
+        },
+        "auto_energy_saving": {
+            "message": "Op een zoneregelaar is de modus Automatisch niet beschikbaar zolang Energiebesparing aan staat. Zet eerst Energiebesparing uit."
         },
         "entity_unavailable": {
             "message": "De entiteit is niet beschikbaar."

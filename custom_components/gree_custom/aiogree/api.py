@@ -121,6 +121,19 @@ class GreeProp(StrEnum):
     # If set to 1 the unit will beep on every command (available on newer firmwares)
     BEEPER_NEW = "BuzzerCtrl"
 
+    # ZONE CONTROLLER
+    # The ducted unit of a zone controller has Quiet, X-Fan and Energy Saving
+    # in these columns. See features/kinds.py.
+    FEAT_QUIET_MODE_2 = "Quier"  # spelled so by the firmware, on is 1
+    FEAT_XFAN_2 = "Dry"  # the X-Fan function, not the Dry mode
+    FEAT_ENERGY_SAVING_2 = "EnSvSt"  # "Save" on the wall panel
+    # While Energy Saving is on, no zone target is below the cool limit in Cool
+    # or above the heat limit in Heat. Encoded like StTem and StFahFlg.
+    ENERGY_SAVING_COOL_LIMIT = "CoolSvStTemMin"
+    ENERGY_SAVING_COOL_LIMIT_BIT = "CSvStTemMinFlg"
+    ENERGY_SAVING_HEAT_LIMIT = "HeatSvStTemMax"
+    ENERGY_SAVING_HEAT_LIMIT_BIT = "HSvStTemMaxFlg"
+
 
 PROP_KEY_TO_ENUM = {prop.value: prop for prop in GreeProp}
 
@@ -179,7 +192,6 @@ class OtherProps(StrEnum):
     UNKN_CoolFeel = "CoolFeel"
     UNKN_Coolmod = "Coolmod"
     UNKN_CoolNoise = "CoolNoise"
-    UNKN_CoolSvStTemMin = "CoolSvStTemMin"
     UNKN_CpsTem = "CpsTem"
     UNKN_CurTmHor = "CurTmHor"
     UNKN_CurTmMin = "CurTmMin"
@@ -238,7 +250,6 @@ class OtherProps(StrEnum):
     UNKN_HeatCool = "HeatCool"
     UNKN_HeatCoolType = "HeatCoolType"
     UNKN_HeatNoise = "HeatNoise"
-    UNKN_HeatSvStTemMax = "HeatSvStTemMax"
     UNKN_HumiSvStTemMin = "HumiSvStTemMin"
     UNKN_HumSor = "HumSor"
     UNKN_IDUAirQu = "IDUAirQu"
@@ -553,6 +564,17 @@ ZONE_CONTROLLER_MODES_TO_RAW: dict[OperationMode, int] = {
 }
 # It has no turbo column. Turbo is one more fan speed.
 ZONE_CONTROLLER_FAN_TURBO = 6
+# The limit of Energy Saving in each mode, and its bit
+ZONE_CONTROLLER_ENERGY_SAVING_LIMITS: dict[OperationMode, tuple[GreeProp, GreeProp]] = {
+    OperationMode.cool: (
+        GreeProp.ENERGY_SAVING_COOL_LIMIT,
+        GreeProp.ENERGY_SAVING_COOL_LIMIT_BIT,
+    ),
+    OperationMode.heat: (
+        GreeProp.ENERGY_SAVING_HEAT_LIMIT,
+        GreeProp.ENERGY_SAVING_HEAT_LIMIT_BIT,
+    ),
+}
 # Added to the raw value of a target temperature column to get degrees
 # Celsius. StTem, the target temperature of a zone, is degrees Celsius minus 16.
 TARGET_TEMPERATURE_OFFSETS: dict[GreeProp, int] = {GreeProp.TARGET_TEMPERATURE_2: 16}

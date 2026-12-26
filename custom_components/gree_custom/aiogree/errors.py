@@ -33,6 +33,10 @@ class GreeUnsupportedState(GreeError):
     """The requested state/feature is not valid or available."""
 
 
+class GreeModeUnavailable(GreeUnsupportedState):
+    """The unit does not take this operation mode now."""
+
+
 class GreeSleepUnavailable(GreeUnsupportedState):
     """Sleep mode is only available under Cool or Heat modes."""
 

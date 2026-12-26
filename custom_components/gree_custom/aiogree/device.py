@@ -650,6 +650,14 @@ class GreeDevice:
         # Remove all unsupported properties
         self._state.invalidate_missing_properties()
 
+        # A unit can answer a column that only another kind of unit uses: a
+        # zone answers the Quiet, X-Fan and energy saving columns of the
+        # ducted unit, always with 0. No feature of its kind reads it.
+        own = {column for feature in self._kind_features for column in feature.columns}
+        for column in self._state.polled_properties:
+            if column not in own:
+                self._state.remove(column)
+
         for feature in self._kind_features:
             feature.prune()
 

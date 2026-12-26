@@ -355,6 +355,12 @@
             },
             "zone_target_temperature": {
                 "name": "Température cible"
+            },
+            "powersave_cool_limit": {
+                "name": "Économie d'énergie : limite froid"
+            },
+            "powersave_heat_limit": {
+                "name": "Économie d'énergie : limite chaud"
             }
         },
         "select": {
@@ -427,6 +433,9 @@
         },
         "auto_target_temperature": {
             "message": "En mode Auto, l'appareil utilise sa propre température cible. Passez à un autre mode pour en définir une."
+        },
+        "auto_energy_saving": {
+            "message": "Sur un contrôleur de zones, le mode Auto n'est pas disponible tant qu'Économie d'énergie est activé. Désactivez d'abord Économie d'énergie."
         },
         "entity_unavailable": {
             "message": "L'entité est indisponible."

@@ -238,6 +238,12 @@
             },
             "zone_target_temperature": {
                 "name": "Temperatura Alvo"
+            },
+            "powersave_cool_limit": {
+                "name": "Limite de Arrefecimento da Poupança de Energia"
+            },
+            "powersave_heat_limit": {
+                "name": "Limite de Aquecimento da Poupança de Energia"
             }
         },
         "select": {
@@ -363,6 +369,9 @@
         },
         "auto_target_temperature": {
             "message": "No modo Automático, a unidade usa a sua própria temperatura alvo. Mude para outro modo para definir uma."
+        },
+        "auto_energy_saving": {
+            "message": "Num controlador de zonas, o modo Automático não está disponível enquanto a Poupança de Energia estiver ligada. Desligue primeiro a Poupança de Energia."
         },
         "remove_vrf_controller": {
             "message": "Este é um controlador VRF. Elimine primeiro as respetivas subunidades e o controlador será eliminado automaticamente."

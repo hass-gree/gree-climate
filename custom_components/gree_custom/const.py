@@ -142,6 +142,9 @@ GATTR_FEAT_UV_LAMP = "uv_lamp"
 GATTR_ANTI_DIRECT_BLOW = "anti_direct_blow"
 # energy saving mode
 GATTR_FEAT_ENERGY_SAVING = "powersave"
+# The limits of energy saving of a zone controller
+GATTR_ENERGY_SAVING_COOL_LIMIT = "powersave_cool_limit"
+GATTR_ENERGY_SAVING_HEAT_LIMIT = "powersave_heat_limit"
 # use light sensor for unit display
 GATTR_FEAT_SENSOR_LIGHT = "light_sensor"
 # Quiet mode which slows down the fan to its most quiet speed. Not available in Dry and Fan mode.

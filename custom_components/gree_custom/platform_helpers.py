@@ -4,9 +4,10 @@ from collections.abc import Mapping, Sequence
 import logging
 from typing import Any, TypeVar
 
-from .aiogree.api import GreeProp
+from .aiogree.api import DeviceType, GreeProp
 from .aiogree.device import GreeDevice
-from .aiogree.features import Feature
+from .aiogree.features import Feature, features_for
+from .aiogree.features.fan import Quiet
 from .const import (
     CONF_DEVICE_OPTIONS,
     CONF_FAN_MODES,
@@ -32,11 +33,17 @@ T = TypeVar("T", bound=GreeEntityDescription)
 def _polled_columns(feature: type[Feature[Any]]) -> set[GreeProp]:
     """Return the columns to poll for a feature, with those of the ones it needs.
 
-    The kind of unit is not known before the bind, so these are the default
-    columns.
+    The kind of unit is not known before the bind, so these are the columns
+    of every kind: the ducted unit of a zone controller has some features in
+    other columns.
     """
+    wanted = (feature, *feature.needs)
     return {
-        column for needed in (feature, *feature.needs) for column in needed().columns
+        column
+        for kind in DeviceType
+        for candidate in features_for(kind)
+        if isinstance(candidate, wanted)
+        for column in candidate.columns
     }
 
 
@@ -175,7 +182,7 @@ def _climate_option_props_left_out(
         if not fan_modes:
             left_out.add(GreeProp.FAN_SPEED)
         if GATTR_FEAT_QUIET_MODE not in fan_modes:
-            left_out.add(GreeProp.FEAT_QUIET_MODE)
+            left_out |= _polled_columns(Quiet)
         if GATTR_FEAT_TURBO not in fan_modes:
             left_out.add(GreeProp.FEAT_TURBO_MODE)
 

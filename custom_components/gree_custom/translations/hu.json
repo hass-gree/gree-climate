@@ -355,6 +355,12 @@
             },
             "zone_target_temperature": {
                 "name": "Célhőmérséklet"
+            },
+            "powersave_cool_limit": {
+                "name": "Energiatakarékosság hűtési határ"
+            },
+            "powersave_heat_limit": {
+                "name": "Energiatakarékosság fűtési határ"
             }
         },
         "select": {
@@ -427,6 +433,9 @@
         },
         "auto_target_temperature": {
             "message": "Auto módban a készülék a saját célhőmérsékletét használja. A beállításhoz váltson másik módra."
+        },
+        "auto_energy_saving": {
+            "message": "Zónavezérlőn az Auto mód nem érhető el, amíg az Energiatakarékosság be van kapcsolva. Először kapcsolja ki az Energiatakarékosságot."
         },
         "entity_unavailable": {
             "message": "Az entitás nem érhető el."

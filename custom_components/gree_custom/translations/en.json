@@ -355,6 +355,12 @@
             },
             "zone_target_temperature": {
                 "name": "Target Temperature"
+            },
+            "powersave_cool_limit": {
+                "name": "Power Save Cool Limit"
+            },
+            "powersave_heat_limit": {
+                "name": "Power Save Heat Limit"
             }
         },
         "select": {
@@ -427,6 +433,9 @@
         },
         "auto_target_temperature": {
             "message": "In Auto mode the unit uses its own target temperature. Switch to another mode to set one."
+        },
+        "auto_energy_saving": {
+            "message": "On a zone controller, Auto mode is not available while Power Save is on. Turn Power Save off first."
         },
         "entity_unavailable": {
             "message": "The entity is unavailable."

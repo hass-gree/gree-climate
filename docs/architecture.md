@@ -123,10 +123,10 @@ State lives in `DeviceState`, one per device.
 
 A device polls and writes only the props that its configured features and climate options need.
 
-- The capability list comes from `device_capabilities()` in `platform_helpers.py`. It is every `GreeProp`, minus the columns of the features in `FEATURE_CLASSES` that the user did not turn on. The kind of unit is not known yet, so these are the default columns of each feature class, with the columns of the features it needs (`needs`): Light Sensor also polls `Lig`. `Dwet` belongs to Humidity Control, together with `Dmod`. A prop that two features share, such as `Lig`, is kept when either one is on.
+- The capability list comes from `device_capabilities()` in `platform_helpers.py`. It is every `GreeProp`, minus the columns of the features in `FEATURE_CLASSES` that the user did not turn on. The kind of unit is not known yet, so these are the columns the feature class has on any kind, with the columns of the features it needs (`needs`): Light Sensor also polls `Lig`. `Dwet` belongs to Humidity Control, together with `Dmod`. The columns of the ducted unit of a zone controller belong to their feature too: `Dry` to X-Fan, and `EnSvSt` and the limits to Energy Saving. A prop that two features share, such as `Lig`, is kept when either one is on.
 - The climate options leave out more props, but only when the option is set and empty. An option that is not set keeps its props, because the climate entity then uses its default list.
   - No HVAC modes: there is no climate entity, so `SetTem`, `TemRec`, `Add0.5` and `Add0.1` are left out. `Mod` is left out too, unless a feature that reads the mode is on: Sleep, Smart Heat 8°C, Energy Saving and Humidity Control check the mode before they turn on, Auxiliary Heat is only available in some modes, and Auto X-Fan acts in Cool. `StTem` and `StFahFlg` stay, because a zone uses them.
-  - No fan modes: `WdSpd`, `Quiet` and `Tur` are left out. Without Quiet or Turbo in the list, `Quiet` or `Tur` is left out. A zone controller has turbo as a fan speed, so `WdSpd` stays while the list has any mode.
+  - No fan modes: `WdSpd`, `Quiet`, `Quier` and `Tur` are left out. Without Quiet or Turbo in the list, `Quiet` and `Quier` or `Tur` is left out. A zone controller has turbo as a fan speed, so `WdSpd` stays while the list has any mode.
   - No vertical swing modes: `SwUpDn`. No horizontal swing modes: `SwingLfRig`.
   - Half degrees off: `Add0.5` and `Add0.1`. `TemRec` stays, because it is also the bit for whole degrees Fahrenheit. When the option is not set, both columns stay, because a zone then uses half degrees. The options form shows the field on `detects_half_degrees`, which ignores the capabilities.
 - Some props are never left out: `Pow`, which the zone feature maps to, and every column of `SENSOR_CLASSES`, such as `CompressorFqy`. The temperature units are in no feature and no option, so they stay too.
@@ -145,10 +145,11 @@ What a unit can do lives in feature components, in `aiogree/features/`. `device.
 - A feature the user can set extends `WritableFeature`. `check()` refuses a value the unit cannot take now, `write()` puts the columns in the next command, and `set()` does both and applies the rules below. The sensors are read-only.
 - Most features are one column. They extend `ColumnFeature`, `WritableColumnFeature`, or `OnOffFeature` for an on/off column. A feature without its own constructor names its column in `default_column`; the others show it as the default of the argument.
 - The operation modes in which a feature works are in its `modes`, and `in_its_modes()` in `mode.py` checks them. The check of a feature uses it to refuse a write, and the entity uses it for its availability. So do not repeat these modes in an entity.
-- A kind of unit (a standalone unit, a VRF unit, the ducted unit of a zone controller, a zone) is not a subclass of the device. `features_for()` in `kinds.py` gives every kind the same features in the same order, and a kind only names the ones it sets up in its own way. The units of a zone controller have their own mode tables, and turbo as fan speed 6.
+- A kind of unit (a standalone unit, a VRF unit, the ducted unit of a zone controller, a zone) is not a subclass of the device. `features_for()` in `kinds.py` gives every kind the same features in the same order, and a kind only names the ones it sets up in its own way. The units of a zone controller have their own mode tables, and turbo as fan speed 6. The ducted unit also has Quiet, X-Fan and energy saving in its own columns: `Quiet` and `XFan` get the column as a setting, and energy saving is `ZoneEnergySaving`, a subclass with other modes, other rules and two limits. A kind may set up a subclass, and a lookup by the base class finds it.
 - A fact about a kind that does not depend on what the unit answers is in `Kind`, and `device.kind` returns it: a zone has no climate entity (`has_climate`), and the ducted unit sets the mode of all its zones (`drives_zones`). Do not use a feature to find the kind of a unit: a feature is dropped when the unit does not answer its columns.
 - The bind builds the list again only when it finds another kind than before. Until the first bind a device is a standalone unit. `adopt()` lets a feature take over a user option that was set before that bind: the beeper setting, the half degree option and the picked column of a sensor.
 - After the bind, `device.features` keeps the features whose columns the unit answered. An empty status never gets that far, because the prune raises.
+- A unit can answer a column that only another kind uses: a zone answers the Quiet, X-Fan and energy saving columns of the ducted unit, always with 0. So the prune first drops every polled column that no feature of the kind has.
 
 `features.value(X)` reads a feature, and `features.set(X, value)` sets it as a user write. Neither needs a check first: `value()` returns None and `set()` returns False when there is nothing to read or set. For the other cases there are three questions about a feature, and each has one call:
 
@@ -172,17 +173,19 @@ The core keeps the Quiet fallback in its push code. It tells `Quiet` with `use_f
 
 A user write is `set()` of a feature. It writes its own columns, and then `FeatureSet.tell_others()` calls `on_user_write(source)` on every other feature, in the order of the kind list. The source already has its new value, so a rule reads `source.value`. A rule writes only the own columns of its feature, through `write()`, which tells nobody. So only a user write is passed on. A rule turns its feature off with `turn_off_for()`, which logs what caused it. `FeatureSet.tell_others()` also refuses a second round while one runs.
 
+A feature can also keep the unit out of a mode. It names the mode in `refused_modes`, and `Mode.check()` raises `GreeModeUnavailable` for it, before anything is written. The only one today is the energy saving of a zone controller, which refuses Auto while it is on.
+
 A push sends the mode and the temperature first, and power and the beeper last. The other values go in the order they were written. The order matters, because a unit may handle a command column by column. So at the end `set()` moves its own columns behind the ones of the features it turned off, with `DeviceState.send_last()`. Quiet is the one exception. `test_kind_pins.py` pins it.
 
 | User write | Rules, in order, then its own columns |
 |---|---|
-| Mode | Humidity control off, energy saving off outside Cool, smart heat off outside Heat, turbo off outside Cool and Heat on a zone controller. Then `Mod`. |
-| Fan speed other than Auto | Energy saving off, smart heat off. Then `WdSpd`. |
+| Mode | Humidity control off, energy saving off outside Cool (not on a zone controller), smart heat off outside Heat, turbo off outside Cool and Heat on a zone controller. Then `Mod`. |
+| Fan speed other than Auto | Energy saving off (not on a zone controller), smart heat off. Then `WdSpd`. |
 | Sleep on | Energy saving off, smart heat off. Then the sleep columns. |
 | Smart heat on | Sleep off, energy saving off. Then `StHt`. |
-| Energy saving on | Sleep off, smart heat off. Then `SvSt`. |
-| Turbo on | `Quiet` 0. Then `Tur`, or `WdSpd` 6 on a zone controller. |
-| Quiet on | `Quiet` first, then turbo off. |
+| Energy saving on | Sleep off, smart heat off. Then `SvSt`, or `EnSvSt` on a zone controller. |
+| Turbo on | `Quiet` 0, or `Quier` 0 on a zone controller. Then `Tur`, or `WdSpd` 6 on a zone controller. |
+| Quiet on | `Quiet` first, then turbo off. On a zone controller `Quier` 1, then `WdSpd` 5 when turbo was on. |
 
 ### Not a feature
 

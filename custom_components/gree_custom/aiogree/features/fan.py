@@ -146,17 +146,33 @@ class Quiet(OnOffFeature):
     633). The push code of the device tries the fallback value once and tells
     this feature when the unit took it (use_fallback). That is kept in memory
     only, so each start tries again.
+
+    The ducted unit of a zone controller has quiet in another column, and its
+    wall panel turns it on with 1. So its kind gives the column and the value.
     """
 
-    def __init__(self, column: GreeProp = GreeProp.FEAT_QUIET_MODE) -> None:
-        """Use this column, and the normal value for on."""
+    def __init__(
+        self,
+        column: GreeProp = GreeProp.FEAT_QUIET_MODE,
+        *,
+        on_value: int = QUIET_ON,
+    ) -> None:
+        """Set up quiet.
+
+        Args:
+            column: The quiet column.
+            on_value: The value that turns quiet on. The fallback is only
+                tried for QUIET_ON.
+
+        """
         super().__init__(column)
+        self.on_value = on_value
         self._uses_fallback = False
 
     @property
     def value_when_on(self) -> int:
         """Return the value that turns quiet on for this unit now."""
-        return QUIET_ON_FALLBACK if self._uses_fallback else QUIET_ON
+        return QUIET_ON_FALLBACK if self._uses_fallback else self.on_value
 
     def use_fallback(self) -> None:
         """Turn quiet on with the fallback value from now on."""

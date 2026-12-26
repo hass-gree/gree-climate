@@ -10,7 +10,7 @@ from homeassistant.components.number import (
     NumberEntityDescription,
     NumberMode,
 )
-from homeassistant.const import PERCENTAGE
+from homeassistant.const import PERCENTAGE, EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -18,10 +18,14 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from .aiogree.api import HumidityControlMode, OperationMode, TemperatureUnits
 from .aiogree.const import MAX_TEMP_C, MAX_TEMP_F, MIN_TEMP_C, MIN_TEMP_F
 from .aiogree.device import GreeDevice
+from .aiogree.features.comfort import ZoneEnergySaving
 from .aiogree.features.humidity import HumidityControl
 from .aiogree.features.mode import Mode, in_its_modes
 from .aiogree.features.temperature import TargetTemperature
 from .const import (
+    GATTR_ENERGY_SAVING_COOL_LIMIT,
+    GATTR_ENERGY_SAVING_HEAT_LIMIT,
+    GATTR_FEAT_ENERGY_SAVING,
     GATTR_FEAT_HUMIDITY,
     GATTR_FEAT_HUMIDITY_TARGET,
     GATTR_ZONE_TARGET_TEMPERATURE,
@@ -33,6 +37,16 @@ from .helpers import temperature_unit
 from .platform_helpers import supported_descriptions
 
 _LOGGER = logging.getLogger(__name__)
+
+
+def _min_temperature(device: GreeDevice) -> int:
+    """Return the lowest target temperature, in the unit of the device."""
+    return MIN_TEMP_F if temperature_unit(device) is TemperatureUnits.F else MIN_TEMP_C
+
+
+def _max_temperature(device: GreeDevice) -> int:
+    """Return the highest target temperature, in the unit of the device."""
+    return MAX_TEMP_F if temperature_unit(device) is TemperatureUnits.F else MAX_TEMP_C
 
 
 class GreeNumberDescription(
@@ -49,6 +63,33 @@ class GreeNumberDescription(
     unit_func: Callable[[GreeDevice], str] | None = None
     step_func: Callable[[GreeDevice], float] | None = None
     updates_device: bool = True
+
+
+def _limit_number(key: str, mode: OperationMode) -> GreeNumberDescription:
+    """Return the number of a limit of energy saving of a zone controller.
+
+    In whole degrees, like on the wall panel. Other units have energy saving
+    without limits.
+    """
+    return GreeNumberDescription(
+        feature_key_override=GATTR_FEAT_ENERGY_SAVING,
+        key=key,
+        feature=ZoneEnergySaving,
+        translation_key=key,
+        device_filter=lambda device: device.features[ZoneEnergySaving].has_limit(mode),
+        device_class=NumberDeviceClass.TEMPERATURE,
+        entity_category=EntityCategory.CONFIG,
+        mode=NumberMode.BOX,
+        native_step=1,
+        min_func=_min_temperature,
+        max_func=_max_temperature,
+        unit_func=lambda device: UNITS_GREE_TO_HA[temperature_unit(device)],
+        value_func=lambda device: device.features[ZoneEnergySaving].limit(mode),
+        set_func=lambda device, value: device.features[ZoneEnergySaving].set_limit(
+            mode, value
+        ),
+        updates_device=True,
+    )
 
 
 NUMBER_TYPES: list[GreeNumberDescription] = [
@@ -81,12 +122,8 @@ NUMBER_TYPES: list[GreeNumberDescription] = [
         device_filter=lambda device: not device.kind.has_climate,
         device_class=NumberDeviceClass.TEMPERATURE,
         mode=NumberMode.BOX,
-        min_func=lambda device: (
-            MIN_TEMP_F if temperature_unit(device) is TemperatureUnits.F else MIN_TEMP_C
-        ),
-        max_func=lambda device: (
-            MAX_TEMP_F if temperature_unit(device) is TemperatureUnits.F else MAX_TEMP_C
-        ),
+        min_func=_min_temperature,
+        max_func=_max_temperature,
         unit_func=lambda device: UNITS_GREE_TO_HA[temperature_unit(device)],
         step_func=lambda device: device.features[TargetTemperature].step,
         # In Auto the controller sets the target of every zone itself
@@ -97,6 +134,8 @@ NUMBER_TYPES: list[GreeNumberDescription] = [
         set_func=lambda device, value: device.features[TargetTemperature].set(value),
         updates_device=True,
     ),
+    _limit_number(GATTR_ENERGY_SAVING_COOL_LIMIT, OperationMode.cool),
+    _limit_number(GATTR_ENERGY_SAVING_HEAT_LIMIT, OperationMode.heat),
 ]
 
 

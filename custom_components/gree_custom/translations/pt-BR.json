@@ -355,6 +355,12 @@
             },
             "zone_target_temperature": {
                 "name": "Temperatura Alvo"
+            },
+            "powersave_cool_limit": {
+                "name": "Limite de Resfriamento da Economia de Energia"
+            },
+            "powersave_heat_limit": {
+                "name": "Limite de Aquecimento da Economia de Energia"
             }
         },
         "select": {
@@ -427,6 +433,9 @@
         },
         "auto_target_temperature": {
             "message": "No modo Auto, o aparelho usa a própria temperatura alvo. Mude para outro modo para definir uma."
+        },
+        "auto_energy_saving": {
+            "message": "Em um controlador de zonas, o modo Auto não está disponível enquanto a Economia de Energia estiver ligada. Desligue a Economia de Energia primeiro."
         },
         "entity_unavailable": {
             "message": "A entidade está indisponível."

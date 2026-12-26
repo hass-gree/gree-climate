@@ -55,6 +55,22 @@ FEATURE_ONLY_PROPS: set[GreeProp] = {
     GreeProp.FEATURE_HUMIDITY_CONTROL,
     GreeProp.FEATURE_HUMIDITY_TARGET,
     GreeProp.FEAT_AUXILIARY_HEAT,
+    GreeProp.FEAT_XFAN_2,
+    GreeProp.FEAT_ENERGY_SAVING_2,
+    GreeProp.ENERGY_SAVING_COOL_LIMIT,
+    GreeProp.ENERGY_SAVING_COOL_LIMIT_BIT,
+    GreeProp.ENERGY_SAVING_HEAT_LIMIT,
+    GreeProp.ENERGY_SAVING_HEAT_LIMIT_BIT,
+}
+
+# The columns of a zone controller for X-Fan and Energy Saving, with its limits
+ZONE_CONTROLLER_XFAN_PROPS = {GreeProp.FEAT_XFAN_2}
+ZONE_CONTROLLER_ENERGY_SAVING_PROPS = {
+    GreeProp.FEAT_ENERGY_SAVING_2,
+    GreeProp.ENERGY_SAVING_COOL_LIMIT,
+    GreeProp.ENERGY_SAVING_COOL_LIMIT_BIT,
+    GreeProp.ENERGY_SAVING_HEAT_LIMIT,
+    GreeProp.ENERGY_SAVING_HEAT_LIMIT_BIT,
 }
 
 
@@ -139,6 +155,17 @@ def test_sensors_units_and_climate_props_are_never_left_out() -> None:
         GreeProp.FEAT_QUIET_MODE,
         GreeProp.FEAT_TURBO_MODE,
     } <= kept
+
+
+def test_the_zone_controller_columns_follow_their_feature() -> None:
+    """X-Fan and Energy Saving of a zone controller are in other columns."""
+    xfan = capabilities([GATTR_FEAT_XFAN])
+    assert xfan >= ZONE_CONTROLLER_XFAN_PROPS
+    assert not ZONE_CONTROLLER_ENERGY_SAVING_PROPS & xfan
+
+    energy_saving = capabilities([GATTR_FEAT_ENERGY_SAVING])
+    assert energy_saving >= ZONE_CONTROLLER_ENERGY_SAVING_PROPS
+    assert not ZONE_CONTROLLER_XFAN_PROPS & energy_saving
 
 
 def test_beeper_off_leaves_out_both_beeper_columns() -> None:
@@ -241,6 +268,7 @@ def test_no_fan_modes_leaves_out_every_fan_column() -> None:
 
     assert GreeProp.FAN_SPEED not in kept
     assert GreeProp.FEAT_QUIET_MODE not in kept
+    assert GreeProp.FEAT_QUIET_MODE_2 not in kept
     assert GreeProp.FEAT_TURBO_MODE not in kept
 
 
@@ -249,11 +277,14 @@ def test_quiet_and_turbo_follow_their_fan_mode() -> None:
     speeds_only = options_capabilities(**{CONF_FAN_MODES: DEFAULT_FAN_MODES})
     assert GreeProp.FAN_SPEED in speeds_only
     assert GreeProp.FEAT_QUIET_MODE not in speeds_only
+    assert GreeProp.FEAT_QUIET_MODE_2 not in speeds_only
     assert GreeProp.FEAT_TURBO_MODE not in speeds_only
 
+    # Quier is Quiet on a zone controller
     quiet = options_capabilities(**{CONF_FAN_MODES: [GATTR_FEAT_QUIET_MODE]})
     assert GreeProp.FAN_SPEED in quiet
     assert GreeProp.FEAT_QUIET_MODE in quiet
+    assert GreeProp.FEAT_QUIET_MODE_2 in quiet
     assert GreeProp.FEAT_TURBO_MODE not in quiet
 
     # A zone controller has turbo as a fan speed, so WdSpd must stay

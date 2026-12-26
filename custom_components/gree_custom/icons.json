@@ -62,6 +62,12 @@
       },
       "zone_target_temperature": {
         "default": "mdi:home-thermometer"
+      },
+      "powersave_cool_limit": {
+        "default": "mdi:thermometer-chevron-down"
+      },
+      "powersave_heat_limit": {
+        "default": "mdi:thermometer-chevron-up"
       }
     },
     "switch": {
