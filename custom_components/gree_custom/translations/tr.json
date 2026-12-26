@@ -17,11 +17,11 @@
         "abort": {
             "reconfigure_successful": "Cihazlar başarıyla yeniden yapılandırıldı.",
             "already_configured": "Bu MAC adresine sahip bir cihaz zaten yapılandırılmış.",
-            "unique_id_mismatch": "Yapılandırılan giriş, yapılandırma amacıyla eşleşmiyor.",
+            "unique_id_mismatch": "Yapılandırılan kayıt, seçilen yapılandırmayla eşleşmiyor.",
             "no_devices_to_add": "Yeni cihaz bulunamadı. Keşif seçeneklerinizi değiştirip tekrar deneyin.",
             "import_failed": "YAML yapılandırması içe aktarılamadı. Nedeni için onarım bildirimine ve günlüğe bakın.",
             "legacy_migration_started": "Gree 4.x cihazlarınız bu entegrasyona taşınıyor. Birkaç saniye içinde aynı varlık kimlikleriyle görünecekler.",
-            "yaml_managed": "Bu giriş configuration.yaml içinde yönetiliyor. YAML'ı değiştirin ve Home Assistant'ı yeniden başlatın. Burada yapılan değişiklikler bir sonraki başlatmada değiştirilir.",
+            "yaml_managed": "Bu kayıt configuration.yaml dosyasından yönetiliyor. YAML dosyasını düzenleyip Home Assistant'ı yeniden başlatın. Burada yaptığınız değişikliklerin üzerine bir sonraki başlatmada YAML ayarları yazılır.",
             "reauth_successful": "Gree hesabına yeniden giriş yapıldı.",
             "already_in_progress": "Bu Gree hesabı için bir kurulum zaten devam ediyor."
         },
@@ -44,7 +44,7 @@
             },
             "local_add": {
                 "title": "Yerel Keşif",
-                "description": "Cihazlar, kullanılabilir ağlar taranarak otomatik olarak keşfedilir.\n\nFarklı bir alt ağda veya VLAN'da cihazlarınız varsa, unicast ile yoklanacak bir veya daha fazla ağ ve/veya belirli IP adresleri girin. VLAN'lar arası yönlendirme ve güvenlik duvarı kuralları, Home Assistant'tan hedef alt ağa UDP 7000 portuna izin vermelidir.",
+                "description": "Kullanılabilir ağlar taranarak cihazlar otomatik olarak bulunur.\n\nFarklı bir alt ağda veya VLAN'da cihazlarınız varsa tek noktaya gönderimle (unicast) taranacak ağları veya belirli IP adreslerini girebilirsiniz. VLAN'lar arası yönlendirme ve güvenlik duvarı kuralları, Home Assistant'tan hedef alt ağa 7000 numaralı UDP bağlantı noktası üzerinden erişime izin vermelidir.",
                 "data": {
                     "extra_scan_hosts": "Ek Ana Makineler",
                     "extra_scan_networks": "Ek Ağlar"
@@ -66,7 +66,7 @@
                 "description": "Cihaz için kullanılacak bağlantı seçeneklerini yapılandırın:\n\n{device_name}\n\nAynı denetleyicinin (VRF veya bölge denetleyicisi) arkasındaki cihazlar IP adresini, portu ve şifreleme sürümünü paylaşır. Bunları yeniden yapılandırma sırasında değiştirdiğinizde, o denetleyicinin diğer cihazları da aynı değerleri alır.",
                 "data": {
                     "disable_available_check": "Erişilebilirlik Kontrolünü Devre Dışı Bırak",
-                    "encryption_key": "Şifreleme Anahtarı (Encryption Key)",
+                    "encryption_key": "Şifreleme Anahtarı",
                     "scan_interval": "Tarama Aralığı",
                     "uid": "Kullanıcı Kimliği"
                 },
@@ -105,7 +105,7 @@
             },
             "device_options": {
                 "title": "Cihaz Özellikleri {device_idx} / {device_cnt}",
-                "description": "Gree API'sinin bir cihazın desteklediği özellikleri almak için güvenilir bir yöntemi yoktur. Lütfen aşağıdaki seçenekleri cihazınız hakkında bildiklerinize göre kullanın. Yalnızca ünitenin kumandasının veya Gree uygulamasının cihazınız için ayarlayabildiği özellikleri ekleyin veya açın.\n\n {device_name}",
+                "description": "Gree API'si, cihazın desteklediği özellikleri güvenilir biçimde belirleyemiyor. Aşağıdaki seçenekleri cihazınızın özelliklerine göre belirleyin. Yalnızca cihazın kumandasından veya Gree uygulamasından ayarlayabildiğiniz özellikleri ekleyin ya da etkinleştirin.\n\n {device_name}",
                 "data": {
                     "name": "Cihaz Adı",
                     "hvac_modes": "HVAC Modları",
@@ -113,26 +113,26 @@
                     "swing_modes": "Dikey Salınım Modları",
                     "swing_horizontal_modes": "Yatay Salınım Modları",
                     "features": "Cihaz Özellikleri ve Modları",
-                    "half_degrees": "Yarım derece °C kullan",
+                    "half_degrees": "0,5 °C'lik adımlar kullan",
                     "room_temperature_column": "Oda sıcaklığı kaynağı",
                     "external_temperature_sensor": "Harici Sıcaklık Sensörü",
                     "external_humidity_sensor": "Harici Nem Sensörü",
                     "restore_states": "Varlıkları Geri Yükle",
-                    "setpoint_memory": "Hedef Sıcaklığı Mod Başına Hatırla"
+                    "setpoint_memory": "Her Mod İçin Hedef Sıcaklığı Hatırla"
                 },
                 "data_description": {
-                    "features": "Bir bölge denetleyicisinin bölgesinde, bölge her zaman açık kalmalıysa Bölge Anahtarı'nı eklemeyin.",
-                    "external_temperature_sensor": "Ayarlanırsa, Klima varlığı verilerinde HVAC'ın dahili sıcaklık sensörünün yerine geçer",
-                    "external_humidity_sensor": "Ayarlanırsa, Klima varlığı verilerinde HVAC'ın dahili nem sensörünün yerine geçer",
-                    "restore_states": "İşaretlenirse, entegrasyon başlatıldığında cihazın mevcut durumu kullanılmaz; cihaz, entegrasyonun önceki durumlarıyla geçersiz kılınır.",
-                    "setpoint_memory": "İşaretlenirse, her modun hedef sıcaklığı hatırlanır ve mod Home Assistant'tan değiştirildiğinde yeniden ayarlanır. Bir bölge denetleyicisinin klima ünitesinde, duvar paneli gibi tüm bölgeleri kapsar. Otomatik modda ünite kendi ayarını korur.",
-                    "half_degrees": "Hedef sıcaklığı 0.5 °C adımlarla ayarlar. Bunu yalnızca ünitenin kumandası veya Gree uygulaması yarım derece ayarlayabiliyorsa açın. Bazı üniteler TemRec, StFahFlg, Add0.5 veya Add0.1 yanıtı verir ve yarım dereceyi kaydeder, ancak yine de tam derecede çalışır: Home Assistant bu durumda 22.5 gösterirken ünite 22'de çalışır. Fahrenheit her zaman tam derecedir.",
-                    "room_temperature_column": "Ünite iki oda sıcaklığı bildirir. Otomatik, değer yanlış olmadığı sürece ünitenin ayar için kullandığı TemSen değerini alır. Isıtmada EnvTem genellikle yaklaşık 3 °C daha yüksektir. Odadaki bir termometreye en yakın olanı seçin."
+                    "features": "Bölge denetleyicisine bağlı bir bölgenin her zaman açık kalması gerekiyorsa o bölgeye “Bölge Anahtarı” özelliğini eklemeyin.",
+                    "external_temperature_sensor": "Seçildiğinde klima varlığı, cihazın dahili sıcaklık sensörü yerine bu sensörü kullanır.",
+                    "external_humidity_sensor": "Seçildiğinde klima varlığı, cihazın dahili nem sensörü yerine bu sensörü kullanır.",
+                    "restore_states": "Bu seçenek işaretliyse entegrasyon başlatıldığında cihazın mevcut ayarlarının üzerine entegrasyonda kayıtlı son ayarlar uygulanır.",
+                    "setpoint_memory": "Bu seçenek işaretliyse her modun hedef sıcaklığı kaydedilir. Home Assistant üzerinden mod değiştirdiğinizde seçtiğiniz modun kayıtlı sıcaklığı yeniden uygulanır. Bölge denetleyicisine bağlı klimada bu ayar, duvar panelinde olduğu gibi tüm bölgeler için geçerlidir. Otomatik modda her ünite kendi ayarını korur.",
+                    "half_degrees": "Hedef sıcaklığı 0,5 °C'lik adımlarla ayarlamanızı sağlar. Bu seçeneği yalnızca cihazın kumandası veya Gree uygulaması yarım derecelik ayarları destekliyorsa açın. Bazı cihazlar TemRec, StFahFlg, Add0.5 veya Add0.1 sorgularına yanıt verir ve yarım derecelik değeri kaydeder ancak tam dereceyle çalışır. Bu durumda Home Assistant 22,5 °C gösterirken cihaz 22 °C'de çalışır. Fahrenheit cinsinden sıcaklıklar her zaman tam derece olarak ayarlanır.",
+                    "room_temperature_column": "Cihaz iki farklı oda sıcaklığı değeri bildirir. Otomatik seçeneği, değer açıkça hatalı olmadığı sürece cihazın sıcaklığı düzenlemek için kullandığı TemSen değerini esas alır. Isıtma sırasında EnvTem değeri genellikle yaklaşık 3 °C daha yüksektir. Odadaki termometrenin gösterdiği sıcaklığa en yakın değeri seçin."
                 }
             },
             "reconfigure": {
                 "title": "Cihazları Yeniden Yapılandır",
-                "description": "Bu girişte {device_cnt} cihaz var. Ne yapılacağını seçin. Değişiklikleriniz Kaydet ve yeniden yükle seçeneğini seçtiğinizde kaydedilir.",
+                "description": "Bu kayıtta {device_cnt} cihaz var. Yapmak istediğiniz işlemi seçin.\n\n**Henüz hiçbir değişiklik kaydedilmedi.** Değişiklikleriniz yalnızca **Kaydet ve yeniden yükle** seçeneğini seçtiğinizde kaydedilir. Bu pencereyi kaydetmeden kapatırsanız yeni eklediğiniz cihazlar da dâhil olmak üzere tüm değişiklikler kaybolur.",
                 "menu_options": {
                     "edit_device": "Bir cihazı düzenle",
                     "rediscover": "Cihazları yeniden ara",
@@ -156,7 +156,7 @@
             },
             "no_new_devices": {
                 "title": "Yeni Cihaz Yok",
-                "description": "Yeni cihaz veya yeni bağlantı bulunamadı. Bulunan cihazların IP adresleri güncellendi.\n\nMenüye dönmek için gönderin. Değişiklikleriniz Kaydet ve yeniden yükle seçeneğini seçtiğinizde kaydedilir."
+                "description": "Yeni cihaz veya yeni bağlantı bulunamadı. Bulunan cihazların IP adresleri güncellendi.\n\nMenüye dönmek için formu gönderin. Değişiklikleriniz yalnızca menüde **Kaydet ve yeniden yükle** seçeneğini seçtiğinizde kaydedilir."
             },
             "remove_devices": {
                 "title": "Cihazları Kaldır",
@@ -236,13 +236,13 @@
                 "air": "Temiz Hava",
                 "xfan": "X-Fan (İç Ünite Kurutma)",
                 "sleep": "Uyku Modu",
-                "eightdegheat": "8ºC Akıllı Isıtma",
+                "eightdegheat": "8 °C Akıllı Isıtma",
                 "lights": "Ekran Işığı",
                 "health": "Sağlık (İyonizer)",
                 "uv_lamp": "UV Lambası",
                 "anti_direct_blow": "Doğrudan Üflemeyi Engelle",
                 "powersave": "Enerji Tasarrufu",
-                "light_sensor": "Ekran Otomatik Parlaklık",
+                "light_sensor": "Otomatik Ekran Parlaklığı",
                 "faults": "Arıza Algılama",
                 "humidity_control": "Nem Kontrolü",
                 "auxiliary_heat": "Ek Isıtıcı",
@@ -351,7 +351,7 @@
                 "name": "Sıcaklık Adımı"
             },
             "humidity_control_target": {
-                "name": "Nem Kontrolü Hedefi"
+                "name": "Hedef Nem"
             },
             "zone_target_temperature": {
                 "name": "Hedef Sıcaklık"
@@ -373,7 +373,7 @@
                 "name": "Nem Kontrolü",
                 "state": {
                     "disabled": "Devre dışı",
-                    "target_dry": "Normal Nem Alma",
+                    "target_dry": "Hedef nem",
                     "smart_dry": "Akıllı Nem Alma",
                     "continuous_dry": "Sürekli Nem Alma"
                 }
@@ -402,7 +402,7 @@
                 "name": "Güç Tasarrufu"
             },
             "eightdegheat": {
-                "name": "Akıllı Isıtma 8ºC"
+                "name": "8 °C Akıllı Isıtma"
             },
             "sleep": {
                 "name": "Uyku Modu"
@@ -414,7 +414,7 @@
                 "name": "Doğrudan Üflemeyi Engelle"
             },
             "light_sensor": {
-                "name": "Ekran Otomatik Parlaklık"
+                "name": "Otomatik Ekran Parlaklığı"
             },
             "beeper": {
                 "name": "Bip Sesi (Uyarı Sesi)"
@@ -478,8 +478,8 @@
             "description": "{item} için YAML yapılandırması içe aktarılamadı: {reason}"
         },
         "compressor_frequency_zero": {
-            "title": "Kompresör Çalışıyor, {device} cihazında çalışmıyor",
-            "description": "{device} {minutes} dakika boyunca soğuttu veya ısıttı ve oda hedef sıcaklıktan en az {delta} °C uzaktaydı, ancak kompresör frekansı 0 kaldı. Bu cihaz büyük olasılıkla kompresör frekansını bildirmiyor, bu yüzden Kompresör Çalışıyor özelliği çalışamaz. Gree entegrasyonunda cihazı düzenleyin ve Cihaz Özellikleri ve Modları altında Kompresör Çalışıyor seçeneğinin işaretini kaldırın. Cihaz 0'ın üzerinde bir frekans bildirdiğinde bu mesaj kaybolur."
+            "title": "{device} cihazında kompresörün çalışma durumu belirlenemiyor",
+            "description": "{device} cihazı {minutes} dakika boyunca soğutma veya ısıtma modunda çalıştı. Oda sıcaklığı ile hedef sıcaklık arasında en az {delta} °C fark olmasına rağmen kompresör frekansı 0 olarak kaldı. Cihaz büyük olasılıkla kompresör frekansını bildirmediği için “Kompresör Çalışıyor” özelliği kullanılamıyor. Gree entegrasyonunda cihazı düzenleyin ve “Cihaz Özellikleri ve Modları” altında “Kompresör Çalışıyor” seçeneğinin işaretini kaldırın. Cihaz sıfırdan yüksek bir frekans bildirdiğinde bu mesaj kaybolur."
         },
         "legacy_yaml": {
             "title": "Gree yapılandırmanızı 4.x'ten güncelleyin",
