@@ -29,6 +29,7 @@ from custom_components.gree_custom.const import (
     CONF_DEVICES,
     CONF_EXTRA_SCAN_HOSTS,
     CONF_MAC_CONTROLLER_CLOUD,
+    CONF_MAX_ONLINE_ATTEMPTS,
     CONF_PREFER_CLOUD,
     CONF_UID,
     CONFENTRY_ID_LOCAL_ONLY,
@@ -43,7 +44,13 @@ from homeassistant.config_entries import (
     ConfigEntry,
     ConfigEntryState,
 )
-from homeassistant.const import CONF_DISCOVERY, CONF_HOST, CONF_NAME, CONF_PORT
+from homeassistant.const import (
+    CONF_DISCOVERY,
+    CONF_HOST,
+    CONF_NAME,
+    CONF_PORT,
+    CONF_TIMEOUT,
+)
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import ConfigEntryNotReady
@@ -135,6 +142,58 @@ async def test_user_setup_with_cloud_and_local(
     assert len(gree.broker.clients) == 2
     assert gree.broker.clients[0].exited
     assert len(gree.open_mqtt()) == 1
+    gree.assert_only_entry_connections()
+
+
+async def test_user_setup_passes_connection_options_to_local_bind(
+    hass: HomeAssistant,
+    gree: GreeEnv,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The local bind uses the timeout and retry count from its form."""
+    host_a = await gree.start_udp(gree.devices[MAC_A])
+    transports: list[GreeUdpTransport] = []
+    real_init = GreeUdpTransport.__init__
+
+    def recording_init(self: GreeUdpTransport, *args: Any, **kwargs: Any) -> None:
+        real_init(self, *args, **kwargs)
+        transports.append(self)
+
+    monkeypatch.setattr(GreeUdpTransport, "__init__", recording_init)
+
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER}
+    )
+    result = await submit(hass, result, **{CONF_DISCOVERY: ["local"]})
+    result = await submit(hass, result, **{CONF_EXTRA_SCAN_HOSTS: [host_a]})
+    result = await submit(hass, result, **{CONF_DEVICES: [MAC_A]})
+    # Discovery has finished. The bind now needs more than the class default
+    # of three attempts and a timeout longer than the class default of two
+    # seconds before the device answers.
+    gree.devices[MAC_A].ignore_first = 3
+    gree.devices[MAC_A].reply_delay = 3
+    result = await submit_device_forms(
+        hass,
+        result,
+        [MAC_A],
+        connection={
+            MAC_A: {
+                CONF_DEVICE_CONNECTION_LOCAL: {
+                    CONF_TIMEOUT: 17,
+                    CONF_MAX_ONLINE_ATTEMPTS: 7,
+                }
+            }
+        },
+    )
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert any(
+        transport.ip_addr == host_a
+        and transport.timeout == 17
+        and transport.max_retries == 7
+        for transport in transports
+    )
+    await hass.async_block_till_done()
     gree.assert_only_entry_connections()
 
 
