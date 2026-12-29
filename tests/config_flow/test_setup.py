@@ -168,10 +168,8 @@ async def test_user_setup_passes_connection_options_to_local_bind(
     result = await submit(hass, result, **{CONF_EXTRA_SCAN_HOSTS: [host_a]})
     result = await submit(hass, result, **{CONF_DEVICES: [MAC_A]})
     # Discovery has finished. The bind now needs more than the class default
-    # of three attempts and a timeout longer than the class default of two
-    # seconds before the device answers.
+    # of three attempts before the device answers.
     gree.devices[MAC_A].ignore_first = 3
-    gree.devices[MAC_A].reply_delay = 3
     result = await submit_device_forms(
         hass,
         result,
