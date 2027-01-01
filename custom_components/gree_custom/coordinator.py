@@ -14,7 +14,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from homeassistant.util import dt as dt_util
 from homeassistant.util.unit_conversion import TemperatureConverter
 
-from .aiogree.api import OperationMode
+from .aiogree.api import GreeProp, OperationMode
 from .aiogree.device import GreeDevice
 from .aiogree.errors import GreeBindingError, GreeConnectionError
 from .aiogree.features.mode import Mode
@@ -24,6 +24,7 @@ from .aiogree.features.sensors import CompressorFrequency, RoomTemperature
 from .aiogree.features.temperature import TargetTemperature
 from .const import (
     CONF_DEVICE_OPTIONS,
+    CONF_ENERGY_METERS,
     CONF_FEATURES,
     DEFAULT_SUPPORTED_FEATURES,
     DOMAIN,
@@ -119,7 +120,32 @@ class GreeCoordinator(DataUpdateCoordinator[None]):
 
     def _device_pushed_status(self, status: dict[str, str]) -> None:
         _LOGGER.debug("[%s] Got data pushed from the device", self.device.unique_id)
+        self._remember_energy_meter(status)
         self.async_update_listeners()
+
+    def _remember_energy_meter(self, status: dict[str, str]) -> None:
+        """Store that the unit pushed an energy total above 0.
+
+        Some cloud units answer ElcEn=0 and still push a growing total. The
+        sensor is then created from the next setup of the entry on.
+        """
+        total = status.get(GreeProp.SENSOR_ENERGY_TOTAL.value)
+        transport = self.device.transport
+        if total is None or transport is None or not transport.pushes_status:
+            return
+        try:
+            if int(total) <= 0:
+                return
+        except ValueError:
+            return
+        entry = self.config_entry
+        known = entry.data.get(CONF_ENERGY_METERS, [])
+        mac = self.device.mac_address
+        if mac in known:
+            return
+        self.hass.config_entries.async_update_entry(
+            entry, data={**entry.data, CONF_ENERGY_METERS: [*known, mac]}
+        )
 
     @override
     async def async_shutdown(self) -> None:

@@ -307,3 +307,7 @@ UNITS_GREE_TO_HA = {
     TemperatureUnits.C: UnitOfTemperature.CELSIUS,
     TemperatureUnits.F: UnitOfTemperature.FAHRENHEIT,
 }
+
+# Entry data: MACs of units that pushed an energy total above 0 although
+# they answer ElcEn=0, so their Energy sensor is created from then on.
+CONF_ENERGY_METERS = "energy_meters"

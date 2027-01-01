@@ -277,3 +277,42 @@ async def test_only_the_energy_sensor_stores_restore_data(
             assert data.native_unit_of_measurement == UnitOfEnergy.KILO_WATT_HOUR
         else:
             assert data is None
+
+
+async def test_a_push_above_zero_with_elcen_0_gives_a_sensor_after_reload(
+    hass: HomeAssistant, gree: GreeEnv
+) -> None:
+    """ElcEn=0 and a pushed total above 0: stored, sensor from the next setup."""
+    unit = gree.devices[MAC_B]
+    unit.values[GreeProp.SENSOR_ENERGY_ENABLED.value] = 0
+    unit.unsupported_props.add(GreeProp.SENSOR_ENERGY_TOTAL.value)
+    entry = await add_entry(hass, ["cloud"], [MAC_B])
+    registry = er.async_get(hass)
+    unique_id = f"{MAC_B}_{GATTR_ENERGY}"
+
+    def push(value: str) -> None:
+        status = {GreeProp.SENSOR_ENERGY_TOTAL.value: value}
+        coordinator = coordinator_of(entry)
+        coordinator.device._device_pushed_status(status)  # noqa: SLF001
+        coordinator._device_pushed_status(status)  # noqa: SLF001
+
+    # A total of 0 is no proof of a meter
+    push("0")
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert registry.async_get_entity_id("sensor", DOMAIN, unique_id) is None
+
+    push("388")
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    entity_id = registry.async_get_entity_id("sensor", DOMAIN, unique_id)
+    assert entity_id is not None
+
+    # And it stays after one more reload, then takes the next push
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    push("389")
+    await hass.async_block_till_done()
+    state = hass.states.get(entity_id)
+    assert state is not None
+    assert state.state == "38.9"
