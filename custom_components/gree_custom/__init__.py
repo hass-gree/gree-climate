@@ -33,7 +33,7 @@ from .aiogree.api import DeviceType
 from .aiogree.cipher import EncryptionVersion
 from .aiogree.device import GreeDevice
 from .aiogree.errors import GreeConnectionError
-from .aiogree.features.sensors import RoomTemperature
+from .aiogree.features.sensors import EnergyTotal, RoomTemperature
 from .aiogree.features.temperature import TargetTemperature
 from .aiogree.transport_mqtt import GreeMqttTransport
 from .aiogree.transport_udp import GreeUdpTransport
@@ -53,6 +53,7 @@ from .const import (
     CONF_DISABLE_AVAILABLE_CHECK,
     CONF_ENCRYPTION_KEY,
     CONF_ENCRYPTION_VERSION,
+    CONF_ENERGY_METERS,
     CONF_HALF_DEGREES,
     CONF_MAC_CONTROLLER_CLOUD,
     CONF_MAC_CONTROLLER_LOCAL,
@@ -254,6 +255,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: GreeConfigEntry) -> bool
         half_degrees = options.get(CONF_HALF_DEGREES)
         device.features[TargetTemperature].set_half_degrees(
             None if half_degrees is None else bool(half_degrees)
+        )
+        device.features[EnergyTotal].meter_seen = mac in entry.data.get(
+            CONF_ENERGY_METERS, []
         )
         device.features[RoomTemperature].force_column(
             ROOM_TEMPERATURE_COLUMNS[

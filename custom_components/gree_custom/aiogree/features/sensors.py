@@ -324,6 +324,13 @@ class EnergyTotal(Feature[float]):
         super().__init__([enabled_column, total_column])
         self.enabled_column = enabled_column
         self.total_column = total_column
+        # Set before the bind, when the unit sent a total above 0 earlier
+        self.meter_seen = False
+
+    @override
+    def adopt(self, previous: Self) -> None:
+        """Keep what is known about the meter."""
+        self.meter_seen = previous.meter_seen
 
     @override
     def prune(self) -> None:
@@ -341,6 +348,12 @@ class EnergyTotal(Feature[float]):
         so the flag is dropped too and the unit gets no energy sensor.
         """
         state = self.state
+        transport = self.device.transport
+        if self.meter_seen and transport is not None and transport.pushes_status:
+            # The unit proved it has a meter, whatever the flag says
+            if not state.answers(self.total_column):
+                state.accept_pushed(self.total_column)
+            return
         state.invalidate_missing_property_group([self.enabled_column])
         if not state.answers(self.enabled_column):
             state.invalidate_missing_property_group([self.total_column])
